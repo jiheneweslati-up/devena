@@ -48,6 +48,15 @@ struct ResumeEvaluation
     int     nbEquipes = 0;
 };
 
+// Une ligne du podium (flyer des gagnants) : jointure EQUIPES + EVALUATION
+struct LignePodium
+{
+    QString equipe;          // EQUIPES.NOM_EQUIPE
+    double  note = 0.0;      // EVALUATION.NOTE
+    QString jury;            // EVALUATION.NOM (ou « Jury » + TYPE si le nom est vide)
+    QString idEvaluation;    // EVALUATION.ID_EVALUATION
+};
+
 class Evaluation
 {
     QString id;               // ID_EVALUATION  (ex. « EV05 »)
@@ -99,6 +108,7 @@ public:
     StatistiquesEvaluation statistiques();
     QList<ResumeEvaluation> dernieres(int nombre);
     QList<ResumeEvaluation> lister(const QString &recherche, int tri, const QDate &depuis);
+    static QList<LignePodium> podium(int nombre);     // métier Flyer : les meilleures équipes
 
     // ----- Liste pour le champ « Type » du formulaire -----
     static QStringList listeTypes();
@@ -136,16 +146,19 @@ public:
     void setColonneNote(int c) { m_colNote = c; }
     void setColonneDate(int c) { m_colDate = c; }
     void setColonneRang(int c) { m_colRang = c; }
+    void setColonneActions(int c) { m_colActions = c; }   // colonne des boutons (pas de texte)
 
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
 
     static constexpr double SEUIL_ALERTE = 10.0;      // note sur 20
+    static inline bool modeClair = false;             // thème clair : étoiles foncées au lieu de blanches
     static QString etoiles(double note);              // 5 étoiles pour une note sur 20
 
 private:
     int m_colNote = -1;
     int m_colDate = -1;
     int m_colRang = -1;
+    int m_colActions = -1;
 };
 
 #endif // EVALUATION_H

@@ -6,6 +6,8 @@
 // Charte graphique (thème commun de l'équipe)
 // ===========================================================================
 #include <QString>
+#include <QList>
+#include <QPair>
 
 // ---------------------------------------------------------------------------
 //  Charte graphique Devena — thème commun de l'équipe (sombre, accent cyan)
@@ -62,7 +64,7 @@ inline QString feuilleDeStyle()
         QLabel[role="statValue"]    { font-size: 21px; font-weight: bold; color: #18D9EF; }
         QLabel[role="statLabel"]    { color: #7D8BA3; font-size: 13px; }
         QLabel[role="statTrend"]    { color: #67F0B5; font-size: 12px; }
-        QLabel[role="stars"]        { color: #f5c242; font-size: 17px; }
+        QLabel[role="stars"]        { color: #FFFFFF; font-size: 17px; }
 
         /* ---------- Champs ---------- */
         QLineEdit, QComboBox, QDoubleSpinBox, QDateEdit, QPlainTextEdit {
@@ -160,6 +162,41 @@ inline QString feuilleDeStyle()
     )");
 }
 
+// ---------------------------------------------------------------------------
+//  Mode clair : on reprend EXACTEMENT les mêmes règles et on remplace chaque
+//  couleur sombre par sa couleur claire (fond blanc, texte bleu nuit, accent cyan foncé).
+//  Sert aussi pour les styles écrits directement dans le code (setStyleSheet).
+// ---------------------------------------------------------------------------
+inline QString versClair(QString style)
+{
+    static const QList<QPair<QString, QString>> couleurs = {
+        // fonds
+        {"#050B14", "#F4F7FB"}, {"#030914", "#FFFFFF"}, {"#091522", "#FFFFFF"}, {"#081421", "#FFFFFF"},
+        {"#081522", "#FFFFFF"}, {"#0B1828", "#F1F6FA"}, {"#0B1726", "#FFFFFF"}, {"#10283D", "#EAFBFD"},
+        {"#092A3D", "#E3F8FB"}, {"#0C3042", "#DDF7FA"}, {"#10394B", "#DDF7FA"}, {"#15283B", "#DCE4EC"},
+        {"#2E2A12", "#FFF6DD"}, {"#3D3716", "#FCEFC4"}, {"#421F28", "#FDE8EA"}, {"#5A2733", "#F9D2D7"},
+        {"#0A3A30", "#E3F8EF"},
+        // bordures
+        {"#17283A", "#D6E0EA"}, {"#1C3045", "#D3DDE8"}, {"#1A3046", "#D3DDE8"}, {"#243A52", "#C8D3E0"},
+        // textes
+        {"#FFFFFF", "#182433"}, {"#EAF2FF", "#182433"}, {"#DCE7F4", "#243447"}, {"#7D8BA3", "#64748B"},
+        {"#718198", "#64748B"}, {"#3A4D65", "#94A3B8"}, {"#18D9EF", "#0A9FB3"}, {"#4FE5F5", "#18BFD4"},
+        {"#67F0B5", "#12946A"}, {"#f5c242", "#B7791F"}, {"#FF8C99", "#C0392B"}, {"#ff8a8a", "#C0392B"},
+        {"color: white", "color: #182433"}
+    };
+    // 1) chaque couleur sombre devient un repère, 2) chaque repère devient la couleur claire
+    for (int i = 0; i < couleurs.size(); ++i)
+        style.replace(couleurs[i].first, QString("@@%1@@").arg(i), Qt::CaseInsensitive);
+    for (int i = 0; i < couleurs.size(); ++i)
+        style.replace(QString("@@%1@@").arg(i), couleurs[i].second);
+    return style;
+}
+
+inline QString feuilleDeStyleClaire()
+{
+    return versClair(feuilleDeStyle());
+}
+
 } // namespace Theme
 
 
@@ -197,6 +234,10 @@ public:
 #include <QMainWindow>
 #include <QList>
 #include <QDate>
+#include <QImage>
+#include <QTimer>
+#include <QPointer>
+#include <QPair>
 
 // === Classes métier des modules (une par étudiant) ===
 #include "evaluation.h"
@@ -206,6 +247,8 @@ class QPushButton;
 class QTableView;
 class QAbstractItemModel;
 class QLayout;
+class QAction;
+class QMenu;
 
 namespace Ui { class MainWindow; }
 
@@ -265,6 +308,10 @@ private slots:
     void exporterAlertesPdf();
     void majEtoilesEvaluation(double note);
     void majCompteurEvaluation();
+    void ouvrirFlyerEvaluation();                  // métier Flyer : affiche de l'évaluation sélectionnée
+    void ouvrirFlyerGagnants();                    // métier Flyer : affiche du podium
+    void tickChronoEvaluation();                   // métier Chrono : appelé chaque seconde par le QTimer
+    void basculerModeClairEvaluation();            // bouton « ☀ Mode clair » / « 🌙 Mode sombre »
 
 private:
     Ui::MainWindow *ui;
@@ -290,16 +337,45 @@ private:
     void majGraphiqueBarresEvaluation(const StatistiquesEvaluation &s);
     void majGraphiqueDonutEvaluation(const StatistiquesEvaluation &s);
     void majDernieresEvaluations();
-    bool exporterHtmlEnPdfEvaluation(const QString &html, const QString &nomParDefaut);
-    QString htmlListeEvaluations(const QString &titre, const QList<ResumeEvaluation> &lignes) const;
+    QString choisirCheminPdfEvaluation(const QString &nomParDefaut);
+    void proposerOuvrirPdfEvaluation(const QString &chemin);
+    bool exporterListePdfEvaluation(const QString &titre, const QList<ResumeEvaluation> &lignes,
+                                    const QString &nomParDefaut);
+    void ajouterColonneActionsEvaluation();
+    void appliquerThemeEvaluation();               // mode clair : styles écrits dans le .ui
+    void appliquerStylesFixesEvaluation();         // mode clair : styles posés une fois dans le code
     static void viderLayoutEvaluation(QLayout *layout);
     static QString ilYAEvaluation(const QDate &date);
+
+    // Métier Flyer (dessin QPainter sur une QImage, export PNG)
+    QImage creerFlyerEvaluation(const Evaluation &e) const;
+    QImage creerFlyerGagnants(const QList<LignePodium> &podium) const;
+    void afficherApercuFlyer(const QImage &flyer, const QString &nomParDefaut);
+
+    // Métier Chrono (temps limité pour remplir le formulaire)
+    bool chargerFormulaireModification(const QString &id);
+    void demarrerChronoEvaluation();
+    void arreterChronoEvaluation();
+    void majAffichageChronoEvaluation();
+    void tempsEcouleEvaluation();
 
     Evaluation          Evtmp;                         // objet de la classe métier (cf. atelier CRUD)
     QString             m_idEvaluationEnEdition;       // vide = ajout, sinon id modifié (ex. EV03)
     QList<QPushButton*> m_ongletsEvaluation;
-    QWidget            *m_zoneLegendeEvaluation  = nullptr;
-    QWidget            *m_zoneRecentesEvaluation = nullptr;
+    QAction            *m_actionFlyerEvaluation  = nullptr;   // menu « Flyer » : évaluation sélectionnée
+    QPushButton        *m_btnModeClair           = nullptr;   // bouton du mode clair
+    QMenu              *m_menuFlyer              = nullptr;   // menu du bouton Flyer
+    QList<QPair<QPointer<QWidget>, QString>> m_stylesUi;      // styles d'origine du .ui (thème sombre)
+    bool                m_modeClair              = false;     // false = thème sombre (par défaut)
+
+    // Métier Chrono
+    QTimer              m_chronoEvaluation;                   // minuterie (signal timeout() chaque seconde)
+    int                 m_secondesRestantes = 0;              // temps restant (en secondes)
+    int                 m_dureeChrono       = 0;              // durée totale du chrono en cours
+    static constexpr int DUREE_AJOUT        = 150;            // 2 min 30 pour un ajout
+    static constexpr int DUREE_MODIFICATION = 90;             // 1 min 30 pour une modification
+    static constexpr int SEUIL_CHRONO       = 30;             // avertissement à 30 secondes
+    static constexpr int COMPTE_FINAL       = 3;              // grands chiffres 3… 2… 1…
 };
 
 

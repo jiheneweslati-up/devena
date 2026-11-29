@@ -27,7 +27,9 @@ Après chaque ajout / modification / suppression réussi, la vue appelle `actual
 qui ré-exécute `afficher()` (actualisation de l'affichage, cf. atelier).
 
 ## Interface (sans fenêtres de dialogue, avec un QStackedWidget)
-1. **Liste** : tableau (QTableView), recherche, tri, filtre par période, Modifier / Supprimer / Fiche PDF
+1. **Liste** : tableau (QTableView), recherche, tri, filtre par période ; colonne **Actions**
+   sur chaque ligne (✎ Modifier · 🗑 Supprimer · 📄 Fiche PDF). Les boutons « + Nouvelle évaluation »
+   et « 🖼 Flyer » sont à côté des onglets.
 2. **Ajouter / Modifier** : formulaire intégré (nom, type, note /20, date, remarque)
 3. **Classement & alertes** : podium des équipes (note de leur évaluation) + évaluations avec note < 10/20
 
@@ -38,8 +40,21 @@ qui ré-exécute `afficher()` (actualisation de l'affichage, cf. atelier).
 - Côté Oracle : clés primaires / étrangères, `CHECK (NOTE BETWEEN 0 AND 20)`, `NOT NULL`…
 
 ## Fonctionnalités avancées
-Recherche multicritère + tri + période · Export PDF (liste, fiche, alertes) ·
-Statistiques (cartes, moyenne par équipe, répartition) · Classement des équipes · Alertes
+Recherche multicritère + tri + période · Export PDF (liste, fiche, alertes) au thème sombre de
+l'interface (dessin `QPainter`) · Statistiques au style commun de l'équipe (cartes : Évaluations,
+Notes des équipes (top 5), Répartition des notes, Dernières évaluations) · Classement des équipes · Alertes
+
+### Métier Flyer (affiche PNG)
+Bouton « 🖼 Flyer » (menu `QMenu`) : *Flyer de l'évaluation sélectionnée* (logo Devena, nom,
+ID, type, note avec étoiles et badge Excellent / Très bien / Passable / À améliorer, date) ou
+*Flyer des gagnants* (podium des 3 meilleures équipes). Dessin avec `QPainter` sur une `QImage`,
+aperçu puis export PNG. Données lues par `Evaluation::podium()` (jointure EQUIPES / EVALUATION,
+lecture seule : aucune modification de la base).
+
+### Métier Chrono (temps de saisie limité)
+`QTimer` (signal `timeout()` chaque seconde) dans le formulaire : 2 min 30 pour un ajout,
+1 min 30 pour une modification. À 30 s : bandeau rouge + bip ; à 3 s : grands chiffres 3… 2… 1… ;
+à 0 : le formulaire recommence depuis le début (rien n'est enregistré).
 
 ## Mise en place
 1. **SQL Developer** : connecté en `Devena` (mot de passe `esprit2006`), exécuter tout
@@ -51,6 +66,12 @@ Statistiques (cartes, moyenne par équipe, répartition) · Classement des équi
 
 Si la connexion échoue, l'appli démarre sur la **base de démonstration** (indicateur jaune
 en haut) : tout fonctionne mais rien n'est enregistré dans Oracle.
+
+## Mode clair
+Bouton « ☀ Mode clair » en haut de la page Évaluation : toute l'application passe du thème sombre au
+thème clair (et inversement). `Theme::feuilleDeStyleClaire()` reprend les mêmes règles que
+`Theme::feuilleDeStyle()` avec les couleurs claires (`Theme::versClair()`), qui convertit aussi les
+styles écrits dans le code. Les flyers et les PDF gardent le thème sombre de Devena.
 
 ## Thème et dimensions (communs à l'équipe)
 - Fenêtre 1400 × 900, barre latérale de 220 px, menu : Tableau de bord, Employés, Participants,

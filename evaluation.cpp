@@ -2,6 +2,7 @@
 
 #include <QSqlDatabase>
 #include <QSqlError>
+#include <QSqlRecord>
 #include <QVariant>
 #include <QObject>
 #include <QRegularExpression>
@@ -409,6 +410,37 @@ StatistiquesEvaluation Evaluation::statistiques()
     return s;
 }
 
+// ===========================================================================
+//  Métier Flyer : podium des équipes (lecture seule, aucune modification)
+//  Jointure EQUIPES / EVALUATION grâce à la clé étrangère ID_EVALUATION
+// ===========================================================================
+QList<LignePodium> Evaluation::podium(int nombre)
+{
+    QList<LignePodium> liste;
+
+    QSqlQuery query;
+    query.prepare("SELECT eq.NOM_EQUIPE, ev.NOTE, ev.NOM, ev.TYPE, ev.ID_EVALUATION "
+                  "FROM EQUIPES eq JOIN EVALUATION ev ON ev.ID_EVALUATION = eq.ID_EVALUATION "
+                  "ORDER BY ev.NOTE DESC, eq.NOM_EQUIPE");
+    if (!executer(query))
+        return liste;
+
+    while (query.next() && liste.size() < nombre) {
+        LignePodium ligne;
+        ligne.equipe       = query.value(0).toString();
+        ligne.note         = query.value(1).toDouble();
+        ligne.idEvaluation = query.value(4).toString();
+
+        const QString nomJury  = query.value(2).toString().trimmed();
+        const QString typeJury = query.value(3).toString().trimmed();
+        ligne.jury = !nomJury.isEmpty()  ? nomJury
+                   : !typeJury.isEmpty() ? "Jury " + typeJury
+                   : ligne.idEvaluation;
+        liste.append(ligne);
+    }
+    return liste;
+}
+
 QList<ResumeEvaluation> Evaluation::dernieres(int nombre)
 {
     QSqlQuery query;
@@ -464,6 +496,10 @@ QVariant EvaluationModel::data(const QModelIndex &index, int role) const
         noteLigne = QSqlQueryModel::data(this->index(index.row(), m_colNote), Qt::DisplayRole).toDouble();
     const bool alerte = noteLigne >= 0 && noteLigne < SEUIL_ALERTE;
 
+    // Colonne ajoutée par la vue (« Actions ») : pas de texte, seulement le fond d'alerte
+    if (col == m_colActions)
+        return (role == Qt::BackgroundRole && alerte) ? QVariant(QBrush(QColor(110, 39, 48, 70))) : QVariant();
+
     switch (role) {
     case Qt::DisplayRole:
         if (col == m_colNote) {
@@ -484,7 +520,7 @@ QVariant EvaluationModel::data(const QModelIndex &index, int role) const
             const QDate d = brut.toDate().isValid() ? brut.toDate() : brut.toDateTime().date();
             return d.isValid() ? d.toString("dd/MM/yyyy") : brut.toString();
         }
-        if (brut.typeId() == QMetaType::Double) {
+        if (brut.userType() == QMetaType::Double) {
             const double v = brut.toDouble();
             return (v == std::floor(v)) ? QString::number(static_cast<qlonglong>(v))
                                         : QString::number(v, 'f', 1);
@@ -493,7 +529,8 @@ QVariant EvaluationModel::data(const QModelIndex &index, int role) const
 
     case Qt::ForegroundRole:
         if (col == m_colNote)
-            return QBrush(alerte ? QColor("#ff8a8a") : QColor("#f5c242"));
+            return QBrush(alerte ? QColor(modeClair ? "#C0392B" : "#ff8a8a")
+                                 : QColor(modeClair ? "#182433" : "#FFFFFF"));
         return QVariant();
 
     case Qt::BackgroundRole:

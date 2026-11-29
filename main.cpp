@@ -20,19 +20,22 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include <QDir>
-#include <QTextDocument>
 #include <QPdfWriter>
 #include <QPageSize>
 #include <QPageLayout>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QStyle>
+#include <QDialog>
+#include <QMenu>
+#include <QAction>
+#include <QPainter>
+#include <QPixmap>
+#include <QFontMetrics>
+#include <QProgressBar>
+#include <QGridLayout>
 #include <algorithm>
 #include <QtCharts/QChart>
-#include <QtCharts/QBarSet>
-#include <QtCharts/QBarSeries>
-#include <QtCharts/QBarCategoryAxis>
-#include <QtCharts/QValueAxis>
 #include <QtCharts/QPieSeries>
 #include <QtCharts/QPieSlice>
 
@@ -164,25 +167,33 @@ void MainWindow::allerVersPage(int index)
 // ===========================================================================
 namespace {
 
-const QColor EVAL_C_TEXTE("#EAF2FF");
-const QColor EVAL_C_MUET("#7D8BA3");
-const QColor EVAL_C_GRILLE("#15283B");
+// Style écrit dans le code : version claire si le mode clair est actif
+QString evalStyle(const QString &styleSombre)
+{
+    return EvaluationModel::modeClair ? Theme::versClair(styleSombre) : styleSombre;
+}
 
 QLabel *evalIconeCarree(const QString &icone, const QString &couleur, int taille)
 {
     auto *l = new QLabel(icone);
     l->setFixedSize(taille, taille);
     l->setAlignment(Qt::AlignCenter);
-    l->setStyleSheet(QString("background:%1; border-radius:10px; font-size:%2px;")
-                     .arg(couleur).arg(taille / 2));
+    l->setStyleSheet(evalStyle(QString("background:%1; border-radius:10px; font-size:%2px;")
+                                   .arg(couleur).arg(taille / 2)));
     return l;
 }
 
-void evalRemplacerGraphique(QChartView *vue, QChart *nouveau)
+// Petit bouton icône de la colonne « Actions » (style du thème : role = action / actionDelete)
+QPushButton *evalBoutonAction(const QString &icone, const char *role, const QString &aide)
 {
-    QChart *ancien = vue->chart();
-    vue->setChart(nouveau);
-    delete ancien;
+    auto *b = new QPushButton(icone);
+    b->setProperty("role", role);
+    b->setToolTip(aide);
+    b->setFixedSize(30, 26);
+    b->setStyleSheet("font-size:13px; padding:0px;");
+    b->setCursor(Qt::PointingHandCursor);
+    b->setFocusPolicy(Qt::NoFocus);
+    return b;
 }
 
 QChart *evalNouveauGraphique()
@@ -195,7 +206,6 @@ QChart *evalNouveauGraphique()
     return chart;
 }
 
-QString evalEchapper(const QString &t) { return t.toHtmlEscaped(); }
 QString evalOuTiret(const QString &t)  { return t.trimmed().isEmpty() ? QString::fromUtf8("—") : t; }
 QString evalDate(const QDate &d)       { return d.isValid() ? d.toString("dd/MM/yyyy") : QString::fromUtf8("—"); }
 
@@ -215,30 +225,12 @@ void MainWindow::initModuleEvaluation()
     preparerTableEvaluation(ui->tableClassement);
     preparerTableEvaluation(ui->tableAlertes);
 
-    // ----- Zones remplies dynamiquement -----
-    m_zoneLegendeEvaluation = new QWidget;
-    auto *vl = new QVBoxLayout(m_zoneLegendeEvaluation);
-    vl->setContentsMargins(0, 0, 0, 0);
-    vl->setSpacing(9);
-    ui->layoutLegende->addWidget(m_zoneLegendeEvaluation);
-
-    m_zoneRecentesEvaluation = new QWidget;
-    auto *vr = new QVBoxLayout(m_zoneRecentesEvaluation);
-    vr->setContentsMargins(0, 0, 0, 0);
-    vr->setSpacing(12);
-    ui->layoutRecentes->addWidget(m_zoneRecentesEvaluation);
-    ui->layoutRecentes->addStretch();
-
-    ui->lblCentreDonut->setAttribute(Qt::WA_TransparentForMouseEvents);
-
-    // ----- Indicateur Oracle / démonstration -----
+    // ----- Indicateur Oracle / démonstration (couleur appliquée dans appliquerStylesFixesEvaluation) -----
     if (Connection::estModeDemo()) {
         ui->lblMode->setText(QString::fromUtf8("● Base de démonstration"));
-        ui->lblMode->setStyleSheet("color:#f5c242; font-size:12px; padding-top:8px;");
         ui->lblMode->setToolTip("Oracle indisponible : les données ne sont pas enregistrées dans Oracle.");
     } else {
         ui->lblMode->setText(QString::fromUtf8("● Oracle connecté"));
-        ui->lblMode->setStyleSheet("color:#67F0B5; font-size:12px; padding-top:8px;");
     }
 
     // ----- Formulaire : mêmes limites que les colonnes de la base -----
@@ -257,9 +249,6 @@ void MainWindow::initModuleEvaluation()
     connect(ui->cbPeriode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::actualiserEvaluations);
 
     connect(ui->btnNouvelle,   &QPushButton::clicked, this, &MainWindow::nouvelleEvaluation);
-    connect(ui->btnModifier,   &QPushButton::clicked, this, &MainWindow::modifierEvaluationSelectionnee);
-    connect(ui->btnSupprimer,  &QPushButton::clicked, this, &MainWindow::supprimerEvaluationSelectionnee);
-    connect(ui->btnFiche,      &QPushButton::clicked, this, &MainWindow::exporterFicheEvaluationPdf);
     connect(ui->btnPdf,        &QPushButton::clicked, this, &MainWindow::exporterEvaluationsPdf);
     connect(ui->btnPdfAlertes, &QPushButton::clicked, this, &MainWindow::exporterAlertesPdf);
     connect(ui->btnEnregistrer,&QPushButton::clicked, this, &MainWindow::enregistrerEvaluation);
@@ -271,6 +260,45 @@ void MainWindow::initModuleEvaluation()
     connect(ui->teRemarque, &QPlainTextEdit::textChanged, this, &MainWindow::majCompteurEvaluation);
     connect(ui->leNom, &QLineEdit::textChanged, this, [this] { marquerErreurEvaluation(ui->leNom, false); });
     connect(ui->cbType, &QComboBox::currentTextChanged, this, [this] { marquerErreurEvaluation(ui->cbType, false); });
+
+    // ----- Bouton « ☀ Mode clair » (en haut, à côté du choix de la période) -----
+    m_btnModeClair = new QPushButton(QString::fromUtf8("☀ Mode clair"));
+    m_btnModeClair->setProperty("role", "secondary");
+    m_btnModeClair->setCursor(Qt::PointingHandCursor);
+    m_btnModeClair->setToolTip(QString::fromUtf8("Passer du thème sombre au thème clair"));
+    ui->layoutEntete->insertWidget(ui->layoutEntete->indexOf(ui->cbPeriode), m_btnModeClair, 0, Qt::AlignTop);
+    connect(m_btnModeClair, &QPushButton::clicked, this, &MainWindow::basculerModeClairEvaluation);
+
+    // ----- Cartes statistiques : elles se partagent la largeur sans élargir la page -----
+    for (QWidget *carte : {static_cast<QWidget*>(ui->carteStatEvaluations), static_cast<QWidget*>(ui->carteStatTop5),
+                           static_cast<QWidget*>(ui->carteStatRepartition), static_cast<QWidget*>(ui->carteStatRecentes)})
+    {
+        carte->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        carte->setMinimumHeight(260);
+    }
+
+    // ----- Métier Flyer : un bouton avec un petit menu (QMenu + 2 QAction) -----
+    auto *menuFlyer = new QMenu(this);
+    m_menuFlyer = menuFlyer;
+    m_actionFlyerEvaluation = menuFlyer->addAction(QString::fromUtf8("Flyer de l'évaluation sélectionnée"));
+    QAction *actionGagnants = menuFlyer->addAction(QString::fromUtf8("Flyer des gagnants (podium)"));
+    ui->btnFlyer->setMenu(menuFlyer);
+    connect(m_actionFlyerEvaluation, &QAction::triggered, this, &MainWindow::ouvrirFlyerEvaluation);
+    connect(actionGagnants,          &QAction::triggered, this, &MainWindow::ouvrirFlyerGagnants);
+
+    // ----- Métier Chrono : le QTimer appelle tickChronoEvaluation() chaque seconde -----
+    connect(&m_chronoEvaluation, &QTimer::timeout, this, &MainWindow::tickChronoEvaluation);
+    ui->lblChrono->setMinimumHeight(64);
+    ui->lblAlerteChrono->hide();
+    // Si on quitte la page Évaluation (menu de gauche), le chrono s'arrête ; il repart au retour
+    connect(ui->stackedPages, &QStackedWidget::currentChanged, this, [this](int index) {
+        if (ui->stackedPages->widget(index) != ui->pageEvaluation)
+            arreterChronoEvaluation();
+        else if (ui->stackPages->currentIndex() == 1 && !m_chronoEvaluation.isActive())
+            demarrerChronoEvaluation();
+    });
+
+    appliquerStylesFixesEvaluation();      // indicateur Oracle, cadres des statistiques, menu Flyer
 
     // ----- Affichage initial (appel de afficher(), comme dans l'atelier) -----
     viderFormulaireEvaluation();
@@ -327,11 +355,9 @@ void MainWindow::viderLayoutEvaluation(QLayout *layout)
     while (QLayoutItem *item = layout->takeAt(0)) {
         if (QWidget *w = item->widget())
             delete w;
-        if (QLayout *sous = item->layout()) {
-            viderLayoutEvaluation(sous);
-            delete sous;
-        }
-        delete item;
+        if (QLayout *sous = item->layout())
+            viderLayoutEvaluation(sous);   // vider d'abord le sous-layout
+        delete item;                       // pour un sous-layout, item EST le layout : un seul delete
     }
 }
 
@@ -373,6 +399,14 @@ void MainWindow::changerOngletEvaluation(int index)
     for (int i = 0; i < m_ongletsEvaluation.size(); ++i)
         m_ongletsEvaluation[i]->setChecked(i == index);
     ui->stackPages->setCurrentIndex(index);
+
+    // Métier Chrono : le temps court seulement quand le formulaire est affiché
+    if (index == 1) {
+        if (!m_chronoEvaluation.isActive())
+            demarrerChronoEvaluation();
+    } else {
+        arreterChronoEvaluation();
+    }
 }
 
 // ===========================================================================
@@ -381,7 +415,8 @@ void MainWindow::changerOngletEvaluation(int index)
 void MainWindow::actualiserEvaluations()
 {
     remplacerModeleEvaluation(ui->tableEvaluations,
-                    Evtmp.afficher(ui->leRecherche->text(), ui->cbTri->currentIndex(), debutPeriodeEvaluation()));
+                              Evtmp.afficher(ui->leRecherche->text(), ui->cbTri->currentIndex(), debutPeriodeEvaluation()));
+    ajouterColonneActionsEvaluation();     // ✎ Modifier · 🗑 Supprimer · 📄 PDF sur chaque ligne
     remplacerModeleEvaluation(ui->tableClassement, Evtmp.classementEquipes());
 
     QSqlQueryModel *modeleAlertes = Evtmp.alertes();
@@ -392,25 +427,68 @@ void MainWindow::actualiserEvaluations()
     ui->lblTitreListe->setText(QString::fromUtf8("Tableau des évaluations (%1)").arg(nbLignes));
     ui->btnOngletClassement->setText(QString::fromUtf8("🏆   Classement && alertes (%1)").arg(nbAlertes));
     ui->lblSousAlertes->setText(nbAlertes == 0
-        ? QString::fromUtf8("Aucune alerte : toutes les notes sont supérieures ou égales à 10/20. 🎉")
-        : QString::fromUtf8("%1 évaluation(s) ont une note inférieure à 10/20 : un accompagnement est recommandé.")
-              .arg(nbAlertes));
+                                    ? QString::fromUtf8("Aucune alerte : toutes les notes sont supérieures ou égales à 10/20. 🎉")
+                                    : QString::fromUtf8("%1 évaluation(s) ont une note inférieure à 10/20 : un accompagnement est recommandé.")
+                                          .arg(nbAlertes));
     ui->btnPdfAlertes->setEnabled(nbAlertes > 0);
 
     rafraichirStatistiquesEvaluation();
     majSelectionEvaluation();
 }
 
+// Colonne « Actions » : 3 boutons icônes dans chaque ligne du tableau
+void MainWindow::ajouterColonneActionsEvaluation()
+{
+    QAbstractItemModel *modele = ui->tableEvaluations->model();
+    const int colonne = modele->columnCount();
+    modele->insertColumn(colonne);                                  // colonne vide ajoutée au modèle
+    modele->setHeaderData(colonne, Qt::Horizontal, QObject::tr("Actions"));
+    if (auto *m = qobject_cast<EvaluationModel *>(modele))
+        m->setColonneActions(colonne);                              // pas de « — » dans cette colonne
+    ui->tableEvaluations->horizontalHeader()->setSectionResizeMode(colonne, QHeaderView::Fixed);
+    ui->tableEvaluations->setColumnWidth(colonne, 120);
+
+    for (int ligne = 0; ligne < modele->rowCount(); ++ligne) {
+        auto *zone = new QWidget;
+        auto *h = new QHBoxLayout(zone);
+        h->setContentsMargins(4, 0, 4, 0);
+        h->setSpacing(6);
+
+        QPushButton *btnModifier  = evalBoutonAction(QString::fromUtf8("✎"),  "action",       "Modifier");
+        QPushButton *btnSupprimer = evalBoutonAction(QString::fromUtf8("🗑"), "actionDelete", "Supprimer");
+        QPushButton *btnPdf       = evalBoutonAction(QString::fromUtf8("📄"), "action",       "Exporter la fiche en PDF");
+
+        // Chaque bouton sélectionne sa ligne puis appelle le slot existant
+        connect(btnModifier, &QPushButton::clicked, this, [this, ligne] {
+            ui->tableEvaluations->selectRow(ligne);
+            modifierEvaluationSelectionnee();
+        });
+        connect(btnSupprimer, &QPushButton::clicked, this, [this, ligne] {
+            ui->tableEvaluations->selectRow(ligne);
+            supprimerEvaluationSelectionnee();
+        });
+        connect(btnPdf, &QPushButton::clicked, this, [this, ligne] {
+            ui->tableEvaluations->selectRow(ligne);
+            exporterFicheEvaluationPdf();
+        });
+
+        h->addWidget(btnModifier,  0, Qt::AlignVCenter);
+        h->addWidget(btnSupprimer, 0, Qt::AlignVCenter);
+        h->addWidget(btnPdf,       0, Qt::AlignVCenter);
+        h->addStretch();
+        ui->tableEvaluations->setIndexWidget(modele->index(ligne, colonne), zone);
+    }
+}
+
 void MainWindow::majSelectionEvaluation()
 {
     const QString id = idEvaluationSelectionnee();
     const bool selection = !id.isEmpty();
-    ui->btnModifier->setEnabled(selection);
-    ui->btnSupprimer->setEnabled(selection);
-    ui->btnFiche->setEnabled(selection);
+    if (m_actionFlyerEvaluation)
+        m_actionFlyerEvaluation->setEnabled(selection);
     ui->lblSelection->setText(selection
-        ? QString::fromUtf8("Évaluation %1 sélectionnée.").arg(id)
-        : QString::fromUtf8("Sélectionnez une évaluation dans le tableau (double-clic pour la modifier)."));
+                                  ? QString::fromUtf8("Évaluation %1 sélectionnée.").arg(id)
+                                  : QString::fromUtf8("Sélectionnez une évaluation dans le tableau (double-clic pour la modifier)."));
 }
 
 // ===========================================================================
@@ -449,6 +527,7 @@ void MainWindow::viderFormulaireEvaluation()
 void MainWindow::nouvelleEvaluation()
 {
     viderFormulaireEvaluation();
+    demarrerChronoEvaluation();          // 2 min 30 pour remplir le formulaire
     changerOngletEvaluation(1);
     ui->leNom->setFocus();
 }
@@ -461,12 +540,21 @@ void MainWindow::modifierEvaluationSelectionnee()
         return;
     }
 
-    Evaluation e;
-    if (!e.chargerParId(id)) {
+    if (!chargerFormulaireModification(id)) {
         QMessageBox::critical(this, "Erreur", QString::fromUtf8("Évaluation introuvable.\n") + Evaluation::derniereErreur());
         actualiserEvaluations();
         return;
     }
+    demarrerChronoEvaluation();          // 1 min 30 pour modifier
+    changerOngletEvaluation(1);
+}
+
+// Remplit le formulaire avec les valeurs de la base (utilisé aussi quand le temps est écoulé)
+bool MainWindow::chargerFormulaireModification(const QString &id)
+{
+    Evaluation e;
+    if (!e.chargerParId(id))
+        return false;
 
     viderFormulaireEvaluation();
     m_idEvaluationEnEdition = id;
@@ -477,7 +565,7 @@ void MainWindow::modifierEvaluationSelectionnee()
     ui->teRemarque->setPlainText(e.getRemarque());
     ui->lblTitreFormulaire->setText(QString::fromUtf8("Modifier l'évaluation %1").arg(id));
     ui->btnEnregistrer->setText("Enregistrer les modifications");
-    changerOngletEvaluation(1);
+    return true;
 }
 
 void MainWindow::annulerFormulaireEvaluation()
@@ -489,7 +577,7 @@ void MainWindow::annulerFormulaireEvaluation()
 void MainWindow::majEtoilesEvaluation(double note)
 {
     ui->lblEtoilesForm->setText(EvaluationModel::etoiles(note) + QString("   %1 / 20").arg(QString::number(note, 'f', 1)));
-    ui->lblEtoilesForm->setStyleSheet(note < EvaluationModel::SEUIL_ALERTE ? "color:#ff8a8a;" : QString());
+    ui->lblEtoilesForm->setStyleSheet(note < EvaluationModel::SEUIL_ALERTE ? evalStyle("color:#ff8a8a;") : QString());
 }
 
 void MainWindow::majCompteurEvaluation()
@@ -521,13 +609,13 @@ bool MainWindow::controlerSaisieEvaluation()
     static const QRegularExpression texteSimple("^[A-Za-zÀ-ÿ0-9 '\\-/&.]+$");
 
     const bool nomOk = !nom.isEmpty() && nom.toUtf8().size() <= Evaluation::LONGUEUR_NOM
-                    && contientLettre.match(nom).hasMatch() && texteSimple.match(nom).hasMatch();
+                       && contientLettre.match(nom).hasMatch() && texteSimple.match(nom).hasMatch();
     marquerErreurEvaluation(ui->leNom, !nomOk);
     if (!nomOk)
         erreurs << QString::fromUtf8("• Le nom est obligatoire (20 octets max : une lettre accentuée compte double, au moins une lettre).");
 
     const bool typeOk = !type.isEmpty() && type.toUtf8().size() <= Evaluation::LONGUEUR_TYPE
-                     && contientLettre.match(type).hasMatch() && texteSimple.match(type).hasMatch();
+                        && contientLettre.match(type).hasMatch() && texteSimple.match(type).hasMatch();
     marquerErreurEvaluation(ui->cbType, !typeOk);
     if (!typeOk)
         erreurs << QString::fromUtf8("• Le type d'évaluation est obligatoire (ex. : IA, Web, IoT), 20 octets max.");
@@ -541,8 +629,8 @@ bool MainWindow::controlerSaisieEvaluation()
         erreurs << QString::fromUtf8("• La date doit être valide et ne peut pas être dans le futur.");
 
     const bool remarqueOk = remarque.length() >= Evaluation::REMARQUE_MIN
-                         && remarque.length() <= Evaluation::REMARQUE_MAX
-                         && contientLettre.match(remarque).hasMatch();
+                            && remarque.length() <= Evaluation::REMARQUE_MAX
+                            && contientLettre.match(remarque).hasMatch();
     marquerErreurEvaluation(ui->teRemarque, !remarqueOk);
     if (!remarqueOk)
         erreurs << QString::fromUtf8("• La remarque doit contenir entre 3 et 200 caractères, avec au moins une lettre.");
@@ -575,16 +663,17 @@ void MainWindow::enregistrerEvaluation()
     const bool test  = ajout ? E.ajouter() : E.modifier();   // INSERT ou UPDATE dans la base
 
     if (test) {
+        arreterChronoEvaluation(); // enregistré à temps : on arrête le chrono
         actualiserEvaluations();   // Refresh : ré-exécuter le SELECT
         QMessageBox::information(this, QObject::tr("OK"),
-            ajout ? QObject::tr("Ajout effectué (%1).").arg(E.getId())
-                  : QObject::tr("Modification effectuée."));
+                                 ajout ? QObject::tr("Ajout effectué (%1).").arg(E.getId())
+                                       : QObject::tr("Modification effectuée."));
         viderFormulaireEvaluation();
         changerOngletEvaluation(0);
     } else {
         QMessageBox::critical(this, QObject::tr("Not OK"),
-            (ajout ? QObject::tr("Ajout non effectué.\n") : QObject::tr("Modification non effectuée.\n"))
-                + Evaluation::derniereErreur());
+                              (ajout ? QObject::tr("Ajout non effectué.\n") : QObject::tr("Modification non effectuée.\n"))
+                                  + Evaluation::derniereErreur());
     }
 }
 
@@ -598,7 +687,7 @@ void MainWindow::supprimerEvaluationSelectionnee()
         return;
 
     if (QMessageBox::question(this, "Supprimer",
-            QString::fromUtf8("Supprimer définitivement l'évaluation %1 ?").arg(id)) != QMessageBox::Yes)
+                              QString::fromUtf8("Supprimer définitivement l'évaluation %1 ?").arg(id)) != QMessageBox::Yes)
         return;
 
     const bool test = Evtmp.supprimer(id);   // DELETE dans la base
@@ -612,231 +701,440 @@ void MainWindow::supprimerEvaluationSelectionnee()
 }
 
 // ===========================================================================
-//  Statistiques
+//  Statistiques : même style que les autres modules de l'équipe
+//  (cartes avec titre cyan en majuscules, barres horizontales, donut + légende)
+//  Toutes les valeurs viennent de la base (Evaluation::statistiques / dernieres)
 // ===========================================================================
+namespace {
+
+// Titre d'une carte : majuscules cyan + trait en dessous
+QLabel *statTitre(const QString &texte)
+{
+    auto *l = new QLabel(texte.toUpper());
+    l->setStyleSheet(evalStyle("color:#18D9EF; font-size:14px; font-weight:bold;"
+                               "padding-bottom:8px; border-bottom:1px solid #1C3045;"));
+    return l;
+}
+
+// Une ligne « libellé | barre | valeur »
+QWidget *statLigne(const QString &libelle, int valeur, int maximum,
+                   const QString &couleur, const QString &texteValeur)
+{
+    auto *ligne = new QWidget;
+    auto *h = new QHBoxLayout(ligne);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->setSpacing(10);
+
+    auto *lib = new QLabel(libelle);
+    lib->setFixedWidth(95);
+    lib->setStyleSheet(evalStyle("color:#DCE7F4; font-size:12px;"));
+
+    auto *barre = new QProgressBar;
+    barre->setRange(0, qMax(1, maximum));
+    barre->setValue(qBound(0, valeur, qMax(1, maximum)));
+    barre->setTextVisible(false);
+    barre->setFixedHeight(8);
+    barre->setStyleSheet(evalStyle(QString("QProgressBar { background:#15283B; border:none; border-radius:4px; }"
+                                           "QProgressBar::chunk { background:%1; border-radius:4px; }").arg(couleur)));
+
+    auto *val = new QLabel(texteValeur);
+    val->setMinimumWidth(38);
+    val->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    val->setStyleSheet(evalStyle("color:#18D9EF; font-size:12px; font-weight:bold;"));
+
+    h->addWidget(lib);
+    h->addWidget(barre, 1);
+    h->addWidget(val);
+    return ligne;
+}
+
+QLabel *statTexte(const QString &texte, const QString &style)
+{
+    auto *l = new QLabel(texte);
+    l->setStyleSheet(evalStyle(style));
+    l->setWordWrap(true);
+    return l;
+}
+
+} // namespace
+
 void MainWindow::rafraichirStatistiquesEvaluation()
 {
     const StatistiquesEvaluation s = Evtmp.statistiques();
 
-    ui->lblValTotal->setText(QString::number(s.total));
-    ui->lblTrendTotal->setText(QString::fromUtf8("↗ +%1 ce mois").arg(s.totalCeMois));
-    ui->lblValEquipes->setText(QString::number(s.equipesEvaluees));
-    ui->lblTrendEquipes->setText(QString::fromUtf8("sur %1 équipes").arg(s.totalEquipes));
-    ui->lblValEmployes->setText(QString::number(s.evaluateurs));
-    ui->lblTrendEmployes->setText(QString::fromUtf8("sur %1 employés").arg(s.totalEmployes));
-    ui->lblValNote->setText(QString::number(s.moyenne, 'f', 1) + " / 20");
-    ui->lblTrendNote->setText(EvaluationModel::etoiles(s.moyenne));
-    ui->lblCentreDonut->setText(
-        QString("<div align='center'><span style='font-size:22px; font-weight:700;'>%1</span><br>"
-                "<span style='font-size:11px; color:#7D8BA3;'>Moyenne / 20</span></div>")
-            .arg(QString::number(s.moyenne, 'f', 1)));
+    // ----- Carte 1 : ÉVALUATIONS -----
+    QVBoxLayout *l = ui->layoutCarteEvaluations;
+    viderLayoutEvaluation(l);
+    l->addWidget(statTitre(QString::fromUtf8("Évaluations")));
 
+    auto *total = new QLabel(QString::number(s.total));
+    total->setAlignment(Qt::AlignCenter);
+    total->setStyleSheet(evalStyle("color:#18D9EF; font-size:34px; font-weight:bold;"));
+    l->addWidget(total);
+
+    l->addWidget(statLigne("Ce mois", s.totalCeMois, s.total, "#18D9EF",
+                           QString::number(s.totalCeMois)));
+    l->addWidget(statLigne("Alertes (< 10)", s.tranches[3], s.total, "#e2574c",
+                           QString::number(s.tranches[3])));
+    l->addWidget(statLigne(QString::fromUtf8("Équipes évaluées"), s.equipesEvaluees, s.totalEquipes, "#18D9EF",
+                           QString("%1 / %2").arg(s.equipesEvaluees).arg(s.totalEquipes)));
+    l->addWidget(statLigne(QString::fromUtf8("Évaluateurs"), s.evaluateurs, s.totalEmployes, "#18D9EF",
+                           QString("%1 / %2").arg(s.evaluateurs).arg(s.totalEmployes)));
+
+    auto *moyenne = statTexte(QString::fromUtf8("Moyenne générale : %1 / 20   %2")
+                                  .arg(QString::number(s.moyenne, 'f', 1), EvaluationModel::etoiles(s.moyenne)),
+                              "color:#DCE7F4; font-size:12px; padding-top:4px;");
+    moyenne->setAlignment(Qt::AlignCenter);
+    l->addWidget(moyenne);
+    l->addStretch();
+
+    // ----- Cartes 2, 3 et 4 -----
     majGraphiqueBarresEvaluation(s);
     majGraphiqueDonutEvaluation(s);
     majDernieresEvaluations();
 }
 
+// Carte 2 : NOTES DES ÉQUIPES (TOP 5) — barres horizontales
 void MainWindow::majGraphiqueBarresEvaluation(const StatistiquesEvaluation &s)
 {
-    auto *serie = new QBarSet("Note");
-    QStringList categories;
+    QVBoxLayout *l = ui->layoutCarteTop5;
+    viderLayoutEvaluation(l);
+    l->addWidget(statTitre(QString::fromUtf8("Notes des équipes (top 5)")));
+
     const int nb = std::min(5, static_cast<int>(s.noteParEquipe.size()));
+    if (nb == 0)
+        l->addWidget(statTexte(QString::fromUtf8("Aucune équipe évaluée."), "color:#7D8BA3; font-size:12px;"));
+
     for (int i = 0; i < nb; ++i) {
         QString nom = s.noteParEquipe[i].first;
-        if (nom.length() > 12)
-            nom = nom.left(11) + QString::fromUtf8("…");
-        categories << nom;
-        *serie << qRound(s.noteParEquipe[i].second * 10.0) / 10.0;
+        if (nom.length() > 14)
+            nom = nom.left(13) + QString::fromUtf8("…");
+        const double note = s.noteParEquipe[i].second;
+        l->addWidget(statLigne(nom, qRound(note * 10), qRound(Evaluation::NOTE_MAX * 10),
+                               note < EvaluationModel::SEUIL_ALERTE ? "#e2574c" : "#18D9EF",
+                               QString::number(note, 'f', 1)));
     }
-    serie->setColor(QColor("#18D9EF"));
-    serie->setBorderColor(Qt::transparent);
-    serie->setLabelColor(EVAL_C_TEXTE);
-
-    auto *barres = new QBarSeries;
-    barres->append(serie);
-    barres->setBarWidth(0.55);
-    barres->setLabelsVisible(true);
-    barres->setLabelsPosition(QAbstractBarSeries::LabelsOutsideEnd);
-
-    QChart *chart = evalNouveauGraphique();
-    chart->addSeries(barres);
-
-    auto *axeX = new QBarCategoryAxis;
-    axeX->append(categories);
-    axeX->setLabelsColor(EVAL_C_MUET);
-    axeX->setGridLineVisible(false);
-    axeX->setLinePenColor(EVAL_C_GRILLE);
-
-    auto *axeY = new QValueAxis;
-    axeY->setRange(0, Evaluation::NOTE_MAX);
-    axeY->setTickCount(5);
-    axeY->setLabelFormat("%d");
-    axeY->setLabelsColor(EVAL_C_MUET);
-    axeY->setGridLineColor(EVAL_C_GRILLE);
-    axeY->setLinePenColor(EVAL_C_GRILLE);
-
-    chart->addAxis(axeX, Qt::AlignBottom);
-    chart->addAxis(axeY, Qt::AlignLeft);
-    barres->attachAxis(axeX);
-    barres->attachAxis(axeY);
-
-    evalRemplacerGraphique(ui->chartBarres, chart);
+    l->addStretch();
 }
 
+// Carte 3 : RÉPARTITION DES NOTES — donut + légende à droite
 void MainWindow::majGraphiqueDonutEvaluation(const StatistiquesEvaluation &s)
 {
-    struct Tranche { QString nom; QString couleur; int nb; };
+    QVBoxLayout *l = ui->layoutCarteRepartition;
+    viderLayoutEvaluation(l);
+    l->addWidget(statTitre(QString::fromUtf8("Répartition des notes")));
+
+    struct Tranche { QString nom; QString detail; QString couleur; int nb; };
     const QList<Tranche> tranches = {
-        {QString::fromUtf8("Excellent (≥ 16)"),  "#67F0B5", s.tranches[0]},
-        {QString::fromUtf8("Très bien (14 – 16)"), "#18D9EF", s.tranches[1]},
-        {QString::fromUtf8("Passable (10 – 14)"), "#f5c242", s.tranches[2]},
-        {QString::fromUtf8("Faible (< 10)"),      "#e2574c", s.tranches[3]},
-    };
+                                      {QString::fromUtf8("Excellent"), QString::fromUtf8("note ≥ 16"),     "#67F0B5", s.tranches[0]},
+                                      {QString::fromUtf8("Très bien"), QString::fromUtf8("14 ≤ note < 16"), "#18D9EF", s.tranches[1]},
+                                      {QString::fromUtf8("Passable"),  QString::fromUtf8("10 ≤ note < 14"), "#f5c242", s.tranches[2]},
+                                      {QString::fromUtf8("Faible"),    QString::fromUtf8("note < 10"),      "#e2574c", s.tranches[3]},
+                                      };
 
+    // Donut (QtCharts) avec le total au centre
     auto *donut = new QPieSeries;
-    donut->setHoleSize(0.60);
-    donut->setPieSize(0.92);
-
-    viderLayoutEvaluation(m_zoneLegendeEvaluation->layout());
+    donut->setHoleSize(0.62);
+    donut->setPieSize(0.95);
     for (const Tranche &tr : tranches) {
         if (tr.nb > 0) {
-            QPieSlice *slice = donut->append(tr.nom, tr.nb);
-            slice->setColor(QColor(tr.couleur));
-            slice->setBorderColor(QColor("#081421"));
-            slice->setBorderWidth(2);
+            QPieSlice *part = donut->append(tr.nom, tr.nb);
+            part->setColor(QColor(tr.couleur));
+            part->setBorderColor(QColor(m_modeClair ? "#FFFFFF" : "#091522"));
+            part->setBorderWidth(2);
         }
-
-        auto *ligne = new QWidget;
-        auto *h = new QHBoxLayout(ligne);
-        h->setContentsMargins(0, 0, 0, 0);
-        auto *point = new QLabel(QString::fromUtf8("●"));
-        point->setStyleSheet(QString("color:%1; font-size:14px;").arg(tr.couleur));
-        auto *nom = new QLabel(tr.nom);
-        nom->setStyleSheet("color:#DCE7F4; font-size:12px;");
-        const int pct = s.total ? qRound(100.0 * tr.nb / s.total) : 0;
-        auto *valeur = new QLabel(QString("%1  (%2 %)").arg(tr.nb).arg(pct));
-        valeur->setProperty("role", "muted");
-        h->addWidget(point);
-        h->addWidget(nom);
-        h->addStretch();
-        h->addWidget(valeur);
-        m_zoneLegendeEvaluation->layout()->addWidget(ligne);
     }
-
+    if (s.total == 0) {
+        QPieSlice *vide = donut->append(QString(), 1);
+        vide->setColor(QColor("#15283B"));
+        vide->setBorderColor(QColor(m_modeClair ? "#FFFFFF" : "#091522"));
+    }
     QChart *chart = evalNouveauGraphique();
+    chart->setAnimationOptions(QChart::NoAnimation);
     chart->addSeries(donut);
-    evalRemplacerGraphique(ui->chartDonut, chart);
+
+    auto *zone = new QWidget;
+    zone->setFixedSize(124, 124);
+    auto *grille = new QGridLayout(zone);
+    grille->setContentsMargins(0, 0, 0, 0);
+    auto *vue = new ChartView;
+    vue->setChart(chart);
+    grille->addWidget(vue, 0, 0);
+    auto *centre = new QLabel(QString("<div align='center'><span style='font-size:22px; font-weight:700;'>%1</span></div>")
+                                  .arg(s.total));
+    centre->setAlignment(Qt::AlignCenter);
+    centre->setAttribute(Qt::WA_TransparentForMouseEvents);
+    grille->addWidget(centre, 0, 0, Qt::AlignCenter);
+
+    // Légende : « ● Excellent : 3 » dans la couleur de la tranche
+    auto *legende = new QVBoxLayout;
+    legende->setSpacing(8);
+    legende->addStretch();
+    for (const Tranche &tr : tranches) {
+        auto *ligne = new QLabel(QString::fromUtf8("● %1 : %2").arg(tr.nom).arg(tr.nb));
+        ligne->setStyleSheet(evalStyle(QString("color:%1; font-size:12px;").arg(tr.couleur)));
+        ligne->setToolTip(tr.detail);
+        legende->addWidget(ligne);
+    }
+    legende->addStretch();
+
+    auto *h = new QHBoxLayout;
+    h->setSpacing(10);
+    h->addWidget(zone);
+    h->addLayout(legende, 1);
+    l->addLayout(h);
+    l->addStretch();
 }
 
+// Carte 4 : DERNIÈRES ÉVALUATIONS
 void MainWindow::majDernieresEvaluations()
 {
-    viderLayoutEvaluation(m_zoneRecentesEvaluation->layout());
+    QVBoxLayout *l = ui->layoutCarteRecentes;
+    viderLayoutEvaluation(l);
+    l->addWidget(statTitre(QString::fromUtf8("Dernières évaluations")));
 
     const QList<ResumeEvaluation> recentes = Evtmp.dernieres(3);
-    if (recentes.isEmpty()) {
-        auto *vide = new QLabel(QString::fromUtf8("Aucune évaluation pour le moment."));
-        vide->setProperty("role", "muted");
-        m_zoneRecentesEvaluation->layout()->addWidget(vide);
-        return;
-    }
+    if (recentes.isEmpty())
+        l->addWidget(statTexte(QString::fromUtf8("Aucune évaluation pour le moment."), "color:#7D8BA3; font-size:12px;"));
 
     for (const ResumeEvaluation &r : recentes) {
         auto *ligne = new QWidget;
         auto *h = new QHBoxLayout(ligne);
         h->setContentsMargins(0, 0, 0, 0);
-        h->setSpacing(12);
-        h->addWidget(evalIconeCarree(QString::fromUtf8("📋"), "rgba(24,217,239,0.18)", 38));
+        h->setSpacing(10);
+        h->addWidget(evalIconeCarree(QString::fromUtf8("📋"), "rgba(24,217,239,0.18)", 32));
 
         auto *textes = new QVBoxLayout;
         textes->setSpacing(1);
-        auto *nom = new QLabel(r.id + "  " + (r.nom.isEmpty() ? QString() : QString::fromUtf8("· ") + r.nom));
-        nom->setStyleSheet("font-weight:600;");
-        auto *detail = new QLabel(QString::fromUtf8("%1 · %2 équipe(s)").arg(evalOuTiret(r.type)).arg(r.nbEquipes));
+        auto *nom = new QLabel(r.id + (r.nom.isEmpty() ? QString() : QString::fromUtf8(" · ") + r.nom));
+        nom->setStyleSheet("font-weight:600; font-size:12px;");
+        auto *detail = new QLabel(QString::fromUtf8("%1 · %2 équipe(s) · %3")
+                                      .arg(evalOuTiret(r.type)).arg(r.nbEquipes).arg(ilYAEvaluation(r.date)));
         detail->setProperty("role", "muted");
+        detail->setWordWrap(true);
         textes->addWidget(nom);
         textes->addWidget(detail);
 
-        auto *note = new QLabel(QString("<span style='color:%1;'>★</span> <b>%2</b>/20")
-                                    .arg(r.note < EvaluationModel::SEUIL_ALERTE ? "#ff8a8a" : "#f5c242",
+        auto *note = new QLabel(QString("<span style='color:%1;'>★</span> <b>%2</b>")
+                                    .arg(r.note < EvaluationModel::SEUIL_ALERTE ? (m_modeClair ? "#C0392B" : "#ff8a8a")
+                                                                                : (m_modeClair ? "#182433" : "#FFFFFF"),
                                          QString::number(r.note, 'f', 1)));
-        auto *quand = new QLabel(ilYAEvaluation(r.date));
-        quand->setProperty("role", "muted");
-        quand->setFixedWidth(90);
-        quand->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
-        h->addLayout(textes);
-        h->addStretch();
+        h->addLayout(textes, 1);
         h->addWidget(note);
-        h->addWidget(quand);
-        m_zoneRecentesEvaluation->layout()->addWidget(ligne);
+        l->addWidget(ligne);
     }
+    l->addStretch();
 }
 
 // ===========================================================================
-//  Export PDF
+//  Export PDF : même thème sombre que l'interface (dessin avec QPainter)
+//  fond #081522 · « DEVENA » cyan · titre centré · tableau sombre · pied cyan
 // ===========================================================================
-QString MainWindow::htmlListeEvaluations(const QString &titre, const QList<ResumeEvaluation> &lignes) const
+namespace {
+
+const QColor PDF_FOND("#081522");
+const QColor PDF_CARTE("#091522");
+const QColor PDF_LIGNE1("#081421");
+const QColor PDF_LIGNE2("#0B1828");
+const QColor PDF_BORD("#1A3046");
+const QColor PDF_CYAN("#18D9EF");
+const QColor PDF_TEXTE("#EAF2FF");
+const QColor PDF_MUET("#7D8BA3");
+const QColor PDF_ROUGE("#FF8C99");
+const QColor PDF_ALERTE("#3A1C24");
+
+QFont pdfPolice(int pixels, bool gras = false)
 {
-    double somme = 0;
-    for (const ResumeEvaluation &r : lignes)
-        somme += r.note;
-    const double moyenne = lignes.isEmpty() ? 0.0 : somme / lignes.size();
-
-    QString html;
-    html += "<html><body style='font-family:Arial; font-size:10pt; color:#182433;'>";
-    html += "<table width='100%'><tr>"
-            "<td><span style='font-size:20pt; font-weight:bold; color:#087F91;'>&#9670; Devena</span><br>"
-            "<span style='color:#526579;'>Connecter les talents, construire l'avenir.</span></td>"
-            "<td align='right' style='color:#526579;'>Généré le " +
-            QDateTime::currentDateTime().toString("dd/MM/yyyy à HH:mm") + "</td></tr></table><hr>";
-    html += "<h2 style='color:#087F91;'>" + evalEchapper(titre) + "</h2>";
-    html += QString("<p><b>%1</b> évaluation(s) &nbsp;|&nbsp; Note moyenne : <b>%2 / 20</b></p>")
-                .arg(lignes.size()).arg(QString::number(moyenne, 'f', 1));
-    html += "<table width='100%' cellspacing='0' cellpadding='6' border='1' style='border-collapse:collapse; border-color:#D5DEE8;'>"
-            "<tr style='background-color:#087F91; color:white;'>"
-            "<th>ID</th><th>Nom</th><th>Type d'évaluation</th><th>Note / 20</th><th>Remarque</th><th>Date d'évaluation</th><th>Équipes</th></tr>";
-    for (int i = 0; i < lignes.size(); ++i) {
-        const ResumeEvaluation &r = lignes[i];
-        const bool alerte = r.note < EvaluationModel::SEUIL_ALERTE;
-        html += QString("<tr style='background-color:%1;'>").arg(alerte ? "#fde8e8" : (i % 2 ? "#F1F6FA" : "#ffffff"));
-        html += "<td>" + evalEchapper(r.id) + "</td>";
-        html += "<td>" + evalEchapper(evalOuTiret(r.nom)) + "</td>";
-        html += "<td>" + evalEchapper(evalOuTiret(r.type)) + "</td>";
-        html += QString("<td><b style='color:%1;'>%2</b></td>")
-                    .arg(alerte ? "#c0392b" : "#087F91", QString::number(r.note, 'f', 1));
-        html += "<td>" + evalEchapper(r.remarque) + "</td>";
-        html += "<td>" + evalDate(r.date) + "</td>";
-        html += "<td align='center'>" + QString::number(r.nbEquipes) + "</td></tr>";
-    }
-    html += "</table><p style='color:#526579; font-size:8pt;'>Lignes en rouge : note inférieure à 10/20.</p>";
-    html += "</body></html>";
-    return html;
+    QFont f("Segoe UI");
+    f.setPixelSize(pixels);
+    f.setBold(gras);
+    return f;
 }
 
-bool MainWindow::exporterHtmlEnPdfEvaluation(const QString &html, const QString &nomParDefaut)
+// Fond sombre de la page + en-tête « DEVENA » + titre centré.
+// Renvoie la position Y où le contenu peut commencer.
+int pdfEntete(QPainter &p, const QRect &page, const QString &titre, const QString &sousTitre)
+{
+    p.fillRect(page, PDF_FOND);
+
+    p.setPen(PDF_CYAN);
+    p.setFont(pdfPolice(30, true));
+    p.drawText(QRect(40, 26, 400, 42), Qt::AlignLeft | Qt::AlignVCenter, "DEVENA");
+
+    p.setPen(PDF_MUET);
+    p.setFont(pdfPolice(11));
+    p.drawText(QRect(40, 66, 400, 18), Qt::AlignLeft | Qt::AlignVCenter,
+               QString::fromUtf8("Connecter les talents, construire l'avenir"));
+    p.drawText(QRect(page.width() - 440, 66, 400, 18), Qt::AlignRight | Qt::AlignVCenter,
+               QString::fromUtf8("Généré le ") + QDateTime::currentDateTime().toString("dd/MM/yyyy à HH:mm"));
+
+    p.setPen(QPen(PDF_BORD, 1));
+    p.drawLine(40, 96, page.width() - 40, 96);
+
+    p.setPen(PDF_CYAN);
+    p.setFont(pdfPolice(20, true));
+    p.drawText(QRect(40, 112, page.width() - 80, 32), Qt::AlignCenter, titre.toUpper());
+
+    if (!sousTitre.isEmpty()) {
+        p.setPen(PDF_MUET);
+        p.setFont(pdfPolice(12));
+        p.drawText(QRect(40, 146, page.width() - 80, 20), Qt::AlignCenter, sousTitre);
+    }
+    return 184;
+}
+
+// Pied de page cyan centré + numéro de page
+void pdfPied(QPainter &p, const QRect &page, int numero)
+{
+    p.setPen(QPen(PDF_BORD, 1));
+    p.drawLine(40, page.height() - 48, page.width() - 40, page.height() - 48);
+
+    p.setPen(PDF_CYAN);
+    p.setFont(pdfPolice(11, true));
+    p.drawText(QRect(40, page.height() - 42, page.width() - 80, 24), Qt::AlignCenter,
+               QString::fromUtf8("Devena — Hack today · Build tomorrow"));
+
+    p.setPen(PDF_MUET);
+    p.setFont(pdfPolice(10));
+    p.drawText(QRect(40, page.height() - 42, page.width() - 80, 24), Qt::AlignRight | Qt::AlignVCenter,
+               QString("Page %1").arg(numero));
+}
+
+} // namespace
+
+QString MainWindow::choisirCheminPdfEvaluation(const QString &nomParDefaut)
 {
     const QString dossier = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     QString chemin = QFileDialog::getSaveFileName(this, "Enregistrer le PDF",
                                                   QDir(dossier).filePath(nomParDefaut),
                                                   "Fichiers PDF (*.pdf)");
+    if (!chemin.isEmpty() && !chemin.endsWith(".pdf", Qt::CaseInsensitive))
+        chemin += ".pdf";
+    return chemin;
+}
+
+void MainWindow::proposerOuvrirPdfEvaluation(const QString &chemin)
+{
+    if (QMessageBox::question(this, "Export PDF",
+                              QString::fromUtf8("PDF enregistré :\n%1\n\nVoulez-vous l'ouvrir ?").arg(chemin)) == QMessageBox::Yes)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(chemin));
+}
+
+// PDF « liste » (A4 paysage) : utilisé pour la liste et pour les alertes
+bool MainWindow::exporterListePdfEvaluation(const QString &titre, const QList<ResumeEvaluation> &lignes,
+                                            const QString &nomParDefaut)
+{
+    const QString chemin = choisirCheminPdfEvaluation(nomParDefaut);
     if (chemin.isEmpty())
         return false;
-    if (!chemin.endsWith(".pdf", Qt::CaseInsensitive))
-        chemin += ".pdf";
 
     QPdfWriter writer(chemin);
     writer.setPageSize(QPageSize(QPageSize::A4));
-    writer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
+    writer.setPageOrientation(QPageLayout::Landscape);
+    writer.setPageMargins(QMarginsF(0, 0, 0, 0));
+    writer.setResolution(96);
     writer.setTitle("Devena - Evaluations");
     writer.setCreator("Devena");
 
-    QTextDocument doc;
-    doc.setHtml(html);
-    doc.print(&writer);
+    QPainter p(&writer);
+    if (!p.isActive()) {
+        QMessageBox::critical(this, "Export PDF", QString::fromUtf8("Impossible de créer le PDF."));
+        return false;
+    }
+    p.setRenderHint(QPainter::Antialiasing);
+    const QRect page(0, 0, writer.width(), writer.height());
 
-    if (QMessageBox::question(this, "Export PDF",
-            QString::fromUtf8("PDF enregistré :\n%1\n\nVoulez-vous l'ouvrir ?").arg(chemin)) == QMessageBox::Yes)
-        QDesktopServices::openUrl(QUrl::fromLocalFile(chemin));
+    double somme = 0;
+    for (const ResumeEvaluation &r : lignes)
+        somme += r.note;
+    const double moyenne = lignes.isEmpty() ? 0.0 : somme / lignes.size();
+
+    int numero = 1;
+    int y = pdfEntete(p, page, titre,
+                      QString::fromUtf8("%1 évaluation(s)  ·  Note moyenne : %2 / 20")
+                          .arg(lignes.size()).arg(QString::number(moyenne, 'f', 1)));
+
+    // ----- Colonnes du tableau (la remarque prend la place restante) -----
+    struct Colonne { QString titre; int largeur; };
+    QList<Colonne> colonnes = {
+        {"ID", 70}, {"Nom", 150}, {QString::fromUtf8("Type d'évaluation"), 140}, {"Note / 20", 100},
+        {"Remarque", 0}, {QString::fromUtf8("Date d'évaluation"), 130}, {QString::fromUtf8("Équipes"), 80}
+    };
+    const int gauche = 40;
+    const int largeurTotale = page.width() - 80;
+    int fixe = 0;
+    for (const Colonne &c : colonnes)
+        fixe += c.largeur;
+    colonnes[4].largeur = largeurTotale - fixe;
+
+    const int hEntete = 34;
+    const int hLigne  = 30;
+
+    auto dessinerEnteteTableau = [&](int yy) {
+        p.setPen(QPen(PDF_BORD, 1));
+        p.setBrush(PDF_CARTE);
+        p.drawRect(gauche, yy, largeurTotale, hEntete);
+        p.setPen(PDF_CYAN);
+        p.setFont(pdfPolice(12, true));
+        int x = gauche;
+        for (const Colonne &c : colonnes) {
+            p.drawText(QRect(x + 10, yy, c.largeur - 20, hEntete), Qt::AlignLeft | Qt::AlignVCenter, c.titre);
+            x += c.largeur;
+        }
+    };
+
+    dessinerEnteteTableau(y);
+    y += hEntete;
+
+    for (int i = 0; i < lignes.size(); ++i) {
+        // Nouvelle page si on arrive en bas (le fond sombre est redessiné)
+        if (y + hLigne > page.height() - 70) {
+            pdfPied(p, page, numero);
+            writer.newPage();
+            ++numero;
+            p.fillRect(page, PDF_FOND);
+            y = 40;
+            dessinerEnteteTableau(y);
+            y += hEntete;
+        }
+
+        const ResumeEvaluation &r = lignes[i];
+        const bool alerte = r.note < EvaluationModel::SEUIL_ALERTE;
+
+        p.setPen(Qt::NoPen);
+        p.setBrush(alerte ? PDF_ALERTE : (i % 2 ? PDF_LIGNE2 : PDF_LIGNE1));
+        p.drawRect(gauche, y, largeurTotale, hLigne);
+        p.setPen(QPen(PDF_BORD, 1));
+        p.drawLine(gauche, y + hLigne, gauche + largeurTotale, y + hLigne);
+
+        const QStringList valeurs = {
+            r.id, evalOuTiret(r.nom), evalOuTiret(r.type), QString::number(r.note, 'f', 1),
+            r.remarque, evalDate(r.date), QString::number(r.nbEquipes)
+        };
+        int x = gauche;
+        for (int c = 0; c < colonnes.size(); ++c) {
+            const bool gras = (c == 0 || c == 3);
+            p.setFont(pdfPolice(11, gras));
+            p.setPen(c == 0 ? PDF_CYAN : (c == 3 && alerte ? PDF_ROUGE : PDF_TEXTE));
+            const QRect cellule(x + 10, y, colonnes[c].largeur - 20, hLigne);
+            p.drawText(cellule, Qt::AlignLeft | Qt::AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(valeurs[c], Qt::ElideRight, cellule.width()));
+            x += colonnes[c].largeur;
+        }
+        y += hLigne;
+    }
+
+    if (y + 30 < page.height() - 60) {
+        p.setPen(PDF_MUET);
+        p.setFont(pdfPolice(10));
+        p.drawText(QRect(gauche, y + 8, largeurTotale, 20), Qt::AlignLeft | Qt::AlignVCenter,
+                   QString::fromUtf8("Lignes en rouge : note inférieure à 10/20."));
+    }
+    pdfPied(p, page, numero);
+    p.end();
+
+    proposerOuvrirPdfEvaluation(chemin);
     return true;
 }
 
@@ -849,8 +1147,8 @@ void MainWindow::exporterEvaluationsPdf()
         return;
     }
     const QString titre = QString::fromUtf8("Liste des évaluations — %1").arg(ui->cbPeriode->currentText());
-    exporterHtmlEnPdfEvaluation(htmlListeEvaluations(titre, lignes),
-                      QString("evaluations_%1.pdf").arg(QDate::currentDate().toString("yyyyMMdd")));
+    exporterListePdfEvaluation(titre, lignes,
+                               QString("evaluations_%1.pdf").arg(QDate::currentDate().toString("yyyyMMdd")));
 }
 
 void MainWindow::exporterAlertesPdf()
@@ -861,10 +1159,11 @@ void MainWindow::exporterAlertesPdf()
             faibles.append(r);
     if (faibles.isEmpty())
         return;
-    exporterHtmlEnPdfEvaluation(htmlListeEvaluations(QString::fromUtf8("Évaluations à surveiller (note < 10/20)"), faibles),
-                      QString("alertes_%1.pdf").arg(QDate::currentDate().toString("yyyyMMdd")));
+    exporterListePdfEvaluation(QString::fromUtf8("Évaluations à surveiller (note < 10/20)"), faibles,
+                               QString("alertes_%1.pdf").arg(QDate::currentDate().toString("yyyyMMdd")));
 }
 
+// PDF « fiche » (A4 portrait) d'une seule évaluation
 void MainWindow::exporterFicheEvaluationPdf()
 {
     const QString id = idEvaluationSelectionnee();
@@ -878,27 +1177,569 @@ void MainWindow::exporterFicheEvaluationPdf()
     if (!trouve)
         return;
 
-    const bool alerte = r.note < EvaluationModel::SEUIL_ALERTE;
-    QString html;
-    html += "<html><body style='font-family:Arial; font-size:11pt; color:#182433;'>";
-    html += "<p><span style='font-size:20pt; font-weight:bold; color:#087F91;'>&#9670; Devena</span><br>"
-            "<span style='color:#526579;'>Fiche d'évaluation</span></p><hr>";
-    html += QString("<h1>%1 — %2</h1>").arg(evalEchapper(r.id), evalEchapper(evalOuTiret(r.nom)));
-    html += QString("<p style='color:#526579;'>Type d'évaluation : %1 &nbsp;|&nbsp; Date d'évaluation : %2</p>")
-                .arg(evalEchapper(evalOuTiret(r.type)), evalDate(r.date));
-    html += "<table cellpadding='8' cellspacing='0' border='1' width='100%' style='border-collapse:collapse; border-color:#D5DEE8;'>";
-    html += QString("<tr><td width='35%' style='background-color:#EAF1F7;'><b>Note</b></td>"
-                    "<td><b style='font-size:16pt; color:%1;'>%2 / 20</b></td></tr>")
-                .arg(alerte ? "#c0392b" : "#087F91", QString::number(r.note, 'f', 1));
-    html += "<tr><td style='background-color:#EAF1F7;'><b>Remarque</b></td><td>" + evalEchapper(r.remarque) + "</td></tr>";
-    html += QString("<tr><td style='background-color:#EAF1F7;'><b>Équipes évaluées</b></td><td>%1</td></tr>").arg(r.nbEquipes);
-    html += "</table>";
-    if (alerte)
-        html += "<p style='color:#c0392b;'><b>&#9888; Alerte :</b> note inférieure à 10/20, un accompagnement est recommandé.</p>";
-    html += "<p style='color:#526579; font-size:8pt;'>Généré le " +
-            QDateTime::currentDateTime().toString("dd/MM/yyyy à HH:mm") + "</p></body></html>";
+    const QString chemin = choisirCheminPdfEvaluation(QString("fiche_evaluation_%1.pdf").arg(r.id));
+    if (chemin.isEmpty())
+        return;
 
-    exporterHtmlEnPdfEvaluation(html, QString("fiche_evaluation_%1.pdf").arg(r.id));
+    QPdfWriter writer(chemin);
+    writer.setPageSize(QPageSize(QPageSize::A4));
+    writer.setPageOrientation(QPageLayout::Portrait);
+    writer.setPageMargins(QMarginsF(0, 0, 0, 0));
+    writer.setResolution(96);
+    writer.setTitle("Devena - Fiche d'evaluation");
+    writer.setCreator("Devena");
+
+    QPainter p(&writer);
+    if (!p.isActive()) {
+        QMessageBox::critical(this, "Export PDF", QString::fromUtf8("Impossible de créer le PDF."));
+        return;
+    }
+    p.setRenderHint(QPainter::Antialiasing);
+    const QRect page(0, 0, writer.width(), writer.height());
+    const bool alerte = r.note < EvaluationModel::SEUIL_ALERTE;
+
+    int y = pdfEntete(p, page, QString::fromUtf8("Fiche d'évaluation"), QString());
+
+    // Grand titre : « EV05 — Jury Web »
+    p.setPen(PDF_TEXTE);
+    p.setFont(pdfPolice(28, true));
+    p.drawText(QRect(40, y - 20, page.width() - 80, 48), Qt::AlignCenter,
+               r.id + QString::fromUtf8(" — ") + evalOuTiret(r.nom));
+    y += 50;
+
+    // Tableau à deux colonnes : libellé (cyan) | valeur
+    struct Ligne { QString libelle; QString valeur; QColor couleur; bool gras; };
+    const QList<Ligne> infos = {
+                                 {"Identifiant",                              r.id,                 PDF_CYAN,  true},
+                                 {QString::fromUtf8("Type d'évaluation"),     evalOuTiret(r.type),  PDF_TEXTE, false},
+                                 {QString::fromUtf8("Date d'évaluation"),     evalDate(r.date),     PDF_TEXTE, false},
+                                 {"Note",
+                                  QString("%1 / 20   %2").arg(QString::number(r.note, 'f', 1), EvaluationModel::etoiles(r.note)),
+                                  alerte ? PDF_ROUGE : PDF_TEXTE, true},
+                                 {QString::fromUtf8("Équipes évaluées"),      QString::number(r.nbEquipes), PDF_TEXTE, false},
+                                 {"Remarque",                                 r.remarque,           PDF_TEXTE, false},
+                                 };
+
+    const int gauche  = 60;
+    const int largeur = page.width() - 120;
+    const int colLib  = 200;
+    for (const Ligne &ligne : infos) {
+        const QFont policeValeur = pdfPolice(13, ligne.gras);
+        const QRect zoneValeur(gauche + colLib + 14, 0, largeur - colLib - 28, 2000);
+        const int h = qMax(42, QFontMetrics(policeValeur).boundingRect(zoneValeur, Qt::TextWordWrap,
+                                                                       ligne.valeur).height() + 20);
+
+        p.setPen(QPen(PDF_BORD, 1));
+        p.setBrush(PDF_CARTE);
+        p.drawRect(gauche, y, colLib, h);
+        p.setBrush(PDF_LIGNE1);
+        p.drawRect(gauche + colLib, y, largeur - colLib, h);
+
+        p.setPen(PDF_CYAN);
+        p.setFont(pdfPolice(13, true));
+        p.drawText(QRect(gauche + 14, y, colLib - 28, h), Qt::AlignLeft | Qt::AlignVCenter, ligne.libelle);
+
+        p.setPen(ligne.couleur);
+        p.setFont(policeValeur);
+        p.drawText(QRect(gauche + colLib + 14, y, largeur - colLib - 28, h),
+                   Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, ligne.valeur);
+        y += h;
+    }
+
+    if (alerte) {
+        y += 24;
+        const QRect boite(gauche, y, largeur, 56);
+        p.setPen(QPen(QColor("#C44858"), 1));
+        p.setBrush(QColor("#421F28"));
+        p.drawRoundedRect(boite, 8, 8);
+        p.setPen(PDF_ROUGE);
+        p.setFont(pdfPolice(13, true));
+        p.drawText(boite.adjusted(16, 0, -16, 0), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap,
+                   QString::fromUtf8("⚠  Alerte : note inférieure à 10/20, un accompagnement est recommandé."));
+    }
+
+    pdfPied(p, page, 1);
+    p.end();
+    proposerOuvrirPdfEvaluation(chemin);
+}
+
+// ===========================================================================
+//  MÉTIER FLYER : affiche PNG d'une évaluation ou du podium des gagnants
+//  - les données viennent de la classe Evaluation (chargerParId, podium)
+//  - le dessin est fait avec QPainter sur une QImage (même style que le badge
+//    du module Équipes : fond #081522, cadre cyan, logo « ◆ Devena »)
+//  - aucune modification de la base (lecture seule)
+// ===========================================================================
+namespace {
+
+const int    FLYER_LARGEUR = 800;
+const int    FLYER_HAUTEUR = 1000;
+const QColor FLYER_FOND("#081522");
+const QColor FLYER_CARTE("#091522");
+const QColor FLYER_BORD("#1C3045");
+const QColor FLYER_CYAN("#18D9EF");
+const QColor FLYER_BLANC("#FFFFFF");
+const QColor FLYER_MUET("#7D8BA3");
+const QColor FLYER_ROUGE("#FF8C99");
+
+// Police « Segoe UI » avec une taille en pixels (même rendu sur tous les écrans)
+QFont flyerPolice(int pixels, bool gras = false)
+{
+    QFont f("Segoe UI");
+    f.setPixelSize(pixels);
+    f.setBold(gras);
+    return f;
+}
+
+// Badge selon la note : mêmes tranches que le graphique « Répartition des notes »
+struct BadgeNote { QString texte; QColor fond; QColor bord; QColor encre; };
+
+BadgeNote flyerBadge(double note)
+{
+    if (note >= 16) return {QString::fromUtf8("Excellent"),   QColor("#0A3A30"), QColor("#1BAA7A"), QColor("#67F0B5")};
+    if (note >= 14) return {QString::fromUtf8("Très bien"),   QColor("#092A3D"), QColor("#18D9EF"), QColor("#18D9EF")};
+    if (note >= 10) return {QString::fromUtf8("Passable"),    QColor("#2E2A12"), QColor("#6B5A1E"), QColor("#f5c242")};
+    return                 {QString::fromUtf8("À améliorer"), QColor("#421F28"), QColor("#C44858"), QColor("#FF8C99")};
+}
+
+// Pastille arrondie avec un texte centré
+void flyerPastille(QPainter &p, const QRect &zone, const QString &texte,
+                   const QColor &fond, const QColor &bord, const QColor &encre)
+{
+    p.setPen(QPen(bord, 2));
+    p.setBrush(fond);
+    p.drawRoundedRect(zone, zone.height() / 2, zone.height() / 2);
+    p.setPen(encre);
+    p.drawText(zone, Qt::AlignCenter, texte);
+}
+
+// Fond + cadre cyan + logo Devena en haut. Renvoie la position Y sous l'en-tête.
+int flyerEntete(QPainter &p)
+{
+    p.setPen(QPen(FLYER_CYAN, 4));
+    p.setBrush(FLYER_FOND);
+    p.drawRoundedRect(QRectF(8, 8, FLYER_LARGEUR - 16, FLYER_HAUTEUR - 16), 28, 28);
+
+    p.setPen(FLYER_CYAN);
+    p.setFont(flyerPolice(54, true));
+    p.drawText(QRect(60, 50, 680, 70), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("◆ Devena"));
+
+    p.setPen(FLYER_MUET);
+    p.setFont(flyerPolice(20));
+    p.drawText(QRect(64, 120, 680, 30), Qt::AlignLeft | Qt::AlignVCenter,
+               QString::fromUtf8("Hack today · Build tomorrow"));
+
+    p.setPen(QPen(FLYER_BORD, 2));
+    p.drawLine(60, 175, FLYER_LARGEUR - 60, 175);
+    return 175;
+}
+
+// Pied de page : texte aligné à droite en bas du flyer
+void flyerPied(QPainter &p, const QString &texte)
+{
+    p.setPen(FLYER_MUET);
+    p.setFont(flyerPolice(18));
+    p.drawText(QRect(60, FLYER_HAUTEUR - 90, 680, 40), Qt::AlignRight | Qt::AlignVCenter, texte);
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+//  Flyer d'une évaluation : logo, nom, ID, type, note (étoiles + badge), date
+// ---------------------------------------------------------------------------
+QImage MainWindow::creerFlyerEvaluation(const Evaluation &e) const
+{
+    QImage image(FLYER_LARGEUR, FLYER_HAUTEUR, QImage::Format_ARGB32);
+    image.fill(QColor("#050B14"));
+
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
+
+    int y = flyerEntete(p);
+
+    // ----- Titre : nom du jury -----
+    p.setPen(FLYER_MUET);
+    p.setFont(flyerPolice(22));
+    p.drawText(QRect(60, y + 30, 680, 34), Qt::AlignLeft | Qt::AlignVCenter,
+               QString::fromUtf8("Résultat de l'évaluation"));
+
+    const QString nom = !e.getNom().trimmed().isEmpty()  ? e.getNom()
+                        : !e.getType().trimmed().isEmpty() ? "Jury " + e.getType()
+                                                           : QString::fromUtf8("Évaluation");
+    const QFont policeNom = flyerPolice(56, true);
+    p.setFont(policeNom);
+    p.setPen(FLYER_BLANC);
+    p.drawText(QRect(60, y + 68, 680, 80), Qt::AlignLeft | Qt::AlignVCenter,
+               QFontMetrics(policeNom).elidedText(nom, Qt::ElideRight, 680));
+
+    // ----- Pastilles : ID et type d'évaluation -----
+    const QFont policePastille = flyerPolice(22, true);
+    p.setFont(policePastille);
+    const QFontMetrics fm(policePastille);
+    const QStringList pastilles = {
+        "ID : " + e.getId(),
+        "Type : " + (e.getType().trimmed().isEmpty() ? QString::fromUtf8("—") : e.getType())
+    };
+    int x = 60;
+    const int yPastilles = y + 170;
+    for (const QString &texte : pastilles) {
+        const int largeur = fm.horizontalAdvance(texte) + 44;
+        flyerPastille(p, QRect(x, yPastilles, largeur, 50), texte,
+                      QColor("#092A3D"), FLYER_CYAN, FLYER_CYAN);
+        x += largeur + 16;
+    }
+
+    // ----- Carte de la note -----
+    const QRect carte(60, yPastilles + 95, 680, 400);
+    p.setPen(QPen(FLYER_BORD, 2));
+    p.setBrush(FLYER_CARTE);
+    p.drawRoundedRect(carte, 22, 22);
+
+    const double note   = e.getNote();
+    const bool   alerte = note < EvaluationModel::SEUIL_ALERTE;
+
+    // Note en grand : « 16.5 » + « / 20 » plus petit, centrés ensemble
+    const QString valeur = QString::number(note, 'f', 1);
+    const QString surVingt = " / 20";
+    const QFont policeNote = flyerPolice(120, true);
+    const QFont policeSur  = flyerPolice(40);
+    const int largeurNote  = QFontMetrics(policeNote).horizontalAdvance(valeur);
+    const int largeurSur   = QFontMetrics(policeSur).horizontalAdvance(surVingt);
+    const int xNote        = carte.center().x() - (largeurNote + largeurSur) / 2;
+    const int ligneBase    = carte.top() + 165;
+
+    p.setPen(alerte ? FLYER_ROUGE : FLYER_BLANC);
+    p.setFont(policeNote);
+    p.drawText(QPoint(xNote, ligneBase), valeur);
+    p.setPen(FLYER_MUET);
+    p.setFont(policeSur);
+    p.drawText(QPoint(xNote + largeurNote, ligneBase), surVingt);
+
+    // Étoiles blanches (rouges si alerte)
+    QFont policeEtoiles = flyerPolice(64);
+    policeEtoiles.setLetterSpacing(QFont::AbsoluteSpacing, 10);
+    p.setFont(policeEtoiles);
+    p.setPen(alerte ? FLYER_ROUGE : FLYER_BLANC);
+    p.drawText(QRect(carte.left(), carte.top() + 190, carte.width(), 90), Qt::AlignCenter,
+               EvaluationModel::etoiles(note));
+
+    // Badge (Excellent / Très bien / Passable / À améliorer)
+    const BadgeNote badge = flyerBadge(note);
+    const QFont policeBadge = flyerPolice(26, true);
+    p.setFont(policeBadge);
+    const int largeurBadge = QFontMetrics(policeBadge).horizontalAdvance(badge.texte) + 70;
+    flyerPastille(p, QRect(carte.center().x() - largeurBadge / 2, carte.top() + 300, largeurBadge, 58),
+                  badge.texte, badge.fond, badge.bord, badge.encre);
+
+    // ----- Pied : date de l'évaluation -----
+    flyerPied(p, QString::fromUtf8("Date d'évaluation : ") + evalDate(e.getDateEvaluation()));
+
+    p.end();
+    return image;
+}
+
+// ---------------------------------------------------------------------------
+//  Flyer des gagnants : podium des 3 meilleures équipes (1er au centre)
+// ---------------------------------------------------------------------------
+QImage MainWindow::creerFlyerGagnants(const QList<LignePodium> &podium) const
+{
+    QImage image(FLYER_LARGEUR, FLYER_HAUTEUR, QImage::Format_ARGB32);
+    image.fill(QColor("#050B14"));
+
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
+
+    const int y = flyerEntete(p);
+
+    p.setPen(FLYER_BLANC);
+    p.setFont(flyerPolice(46, true));
+    p.drawText(QRect(40, y + 35, 720, 70), Qt::AlignCenter, QString::fromUtf8("Les gagnants du hackathon"));
+    p.setPen(FLYER_MUET);
+    p.setFont(flyerPolice(22));
+    p.drawText(QRect(40, y + 105, 720, 34), Qt::AlignCenter,
+               QString::fromUtf8("Classement selon la note attribuée par le jury"));
+
+    // Place 1 au centre (la plus haute), place 2 à gauche, place 3 à droite
+    const int    sol          = 820;
+    const int    centres[3]   = {400, 170, 630};
+    const int    hauteurs[3]  = {300, 220, 160};
+    const QColor medailles[3] = {QColor("#f5c242"), QColor("#C0C8D2"), QColor("#CD7F32")};
+
+    for (int i = 0; i < podium.size() && i < 3; ++i) {
+        const LignePodium &ligne = podium[i];
+        const int cx = centres[i];
+        const QRect bloc(cx - 105, sol - hauteurs[i], 210, hauteurs[i]);
+
+        // Marche du podium
+        p.setPen(QPen(i == 0 ? FLYER_CYAN : QColor("#243A52"), 2));
+        p.setBrush(i == 0 ? QColor("#092A3D") : QColor("#10283D"));
+        p.drawRoundedRect(bloc, 14, 14);
+
+        // Médaille (cercle or / argent / bronze avec le rang)
+        const QRect medaille(cx - 42, bloc.top() + 28, 84, 84);
+        p.setPen(Qt::NoPen);
+        p.setBrush(medailles[i]);
+        p.drawEllipse(medaille);
+        p.setPen(QColor("#03212A"));
+        p.setFont(flyerPolice(44, true));
+        p.drawText(medaille, Qt::AlignCenter, QString::number(i + 1));
+
+        // Nom de l'équipe au-dessus de la marche
+        const QFont policeEquipe = flyerPolice(i == 0 ? 32 : 26, true);
+        p.setFont(policeEquipe);
+        p.setPen(FLYER_BLANC);
+        p.drawText(QRect(cx - 120, bloc.top() - 100, 240, 46), Qt::AlignCenter,
+                   QFontMetrics(policeEquipe).elidedText(ligne.equipe, Qt::ElideRight, 236));
+
+        // Note et jury
+        const QFont policeDetail = flyerPolice(19);
+        p.setFont(policeDetail);
+        p.setPen(FLYER_MUET);
+        const QString detail = QString("%1 / 20 · %2").arg(QString::number(ligne.note, 'f', 1), ligne.jury);
+        p.drawText(QRect(cx - 120, bloc.top() - 54, 240, 34), Qt::AlignCenter,
+                   QFontMetrics(policeDetail).elidedText(detail, Qt::ElideRight, 236));
+    }
+
+    // Sol du podium + message
+    p.setPen(QPen(FLYER_BORD, 3));
+    p.drawLine(60, sol, FLYER_LARGEUR - 60, sol);
+
+    p.setPen(QColor("#DCE7F4"));
+    p.setFont(flyerPolice(26, true));
+    p.drawText(QRect(40, sol + 25, 720, 44), Qt::AlignCenter,
+               QString::fromUtf8("Félicitations à toutes les équipes !"));
+
+    flyerPied(p, QString::fromUtf8("Généré le ") + QDate::currentDate().toString("dd/MM/yyyy"));
+
+    p.end();
+    return image;
+}
+
+// ---------------------------------------------------------------------------
+//  Aperçu du flyer + bouton « Enregistrer en PNG »
+// ---------------------------------------------------------------------------
+void MainWindow::afficherApercuFlyer(const QImage &flyer, const QString &nomParDefaut)
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(QString::fromUtf8("Aperçu du flyer"));
+
+    auto *v = new QVBoxLayout(&dialog);
+    auto *apercu = new QLabel;
+    apercu->setAlignment(Qt::AlignCenter);
+    apercu->setPixmap(QPixmap::fromImage(flyer).scaled(480, 600, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    v->addWidget(apercu);
+
+    auto *boutons = new QHBoxLayout;
+    auto *btnFermer = new QPushButton("Fermer");
+    btnFermer->setProperty("role", "secondary");
+    auto *btnPng = new QPushButton(QString::fromUtf8("💾 Enregistrer en PNG"));
+    btnPng->setProperty("role", "primary");
+    boutons->addStretch();
+    boutons->addWidget(btnFermer);
+    boutons->addWidget(btnPng);
+    v->addLayout(boutons);
+
+    connect(btnFermer, &QPushButton::clicked, &dialog, &QDialog::reject);
+    connect(btnPng, &QPushButton::clicked, &dialog, [&dialog, &flyer, &nomParDefaut] {
+        const QString dossier = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+        QString chemin = QFileDialog::getSaveFileName(&dialog, "Enregistrer le flyer",
+                                                      QDir(dossier).filePath(nomParDefaut),
+                                                      "Images PNG (*.png)");
+        if (chemin.isEmpty())
+            return;
+        if (!chemin.endsWith(".png", Qt::CaseInsensitive))
+            chemin += ".png";
+
+        if (!flyer.save(chemin, "PNG")) {
+            QMessageBox::critical(&dialog, "Flyer", QString::fromUtf8("Impossible d'enregistrer l'image."));
+            return;
+        }
+        if (QMessageBox::question(&dialog, "Flyer",
+                                  QString::fromUtf8("Flyer enregistré :\n%1\n\nVoulez-vous l'ouvrir ?").arg(chemin)) == QMessageBox::Yes)
+            QDesktopServices::openUrl(QUrl::fromLocalFile(chemin));
+        dialog.accept();
+    });
+
+    dialog.exec();
+}
+
+void MainWindow::ouvrirFlyerEvaluation()
+{
+    const QString id = idEvaluationSelectionnee();
+    if (id.isEmpty()) {
+        QMessageBox::information(this, "Flyer", QString::fromUtf8("Sélectionnez d'abord une évaluation dans le tableau."));
+        return;
+    }
+    Evaluation e;
+    if (!e.chargerParId(id)) {
+        QMessageBox::critical(this, "Flyer", QString::fromUtf8("Évaluation introuvable.\n") + Evaluation::derniereErreur());
+        return;
+    }
+    afficherApercuFlyer(creerFlyerEvaluation(e), QString("flyer_%1.png").arg(id));
+}
+
+void MainWindow::ouvrirFlyerGagnants()
+{
+    const QList<LignePodium> podium = Evaluation::podium(3);   // jointure EQUIPES + EVALUATION
+    if (podium.isEmpty()) {
+        QMessageBox::information(this, "Flyer", QString::fromUtf8("Aucune équipe n'est encore évaluée."));
+        return;
+    }
+    afficherApercuFlyer(creerFlyerGagnants(podium), "flyer_gagnants.png");
+}
+
+// ===========================================================================
+//  MÉTIER CHRONO : temps limité pour remplir le formulaire
+//    ajout : 2 min 30   |   modification : 1 min 30
+//    30 s restantes : bandeau rouge + bip   |   3 s : grands chiffres 3… 2… 1…
+//    temps écoulé : le formulaire recommence depuis le début (rien n'est enregistré)
+// ===========================================================================
+void MainWindow::demarrerChronoEvaluation()
+{
+    m_dureeChrono       = m_idEvaluationEnEdition.isEmpty() ? DUREE_AJOUT : DUREE_MODIFICATION;
+    m_secondesRestantes = m_dureeChrono;
+    ui->barreChrono->setRange(0, m_dureeChrono);
+    majAffichageChronoEvaluation();
+    m_chronoEvaluation.start(1000);           // signal timeout() toutes les 1000 ms
+}
+
+void MainWindow::arreterChronoEvaluation()
+{
+    m_chronoEvaluation.stop();
+    ui->lblAlerteChrono->hide();
+}
+
+// Slot appelé chaque seconde par le QTimer
+void MainWindow::tickChronoEvaluation()
+{
+    --m_secondesRestantes;
+
+    if (m_secondesRestantes <= 0) {
+        tempsEcouleEvaluation();
+        return;
+    }
+    if (m_secondesRestantes == SEUIL_CHRONO || m_secondesRestantes <= COMPTE_FINAL)
+        QApplication::beep();                 // bip à 30 s, puis à 3, 2, 1
+
+    majAffichageChronoEvaluation();
+}
+
+void MainWindow::majAffichageChronoEvaluation()
+{
+    const int s = m_secondesRestantes;
+    const QString temps = QString("%1:%2").arg(s / 60, 2, 10, QChar('0')).arg(s % 60, 2, 10, QChar('0'));
+    ui->barreChrono->setValue(s);
+
+    if (s > SEUIL_CHRONO) {
+        // Temps normal : chrono cyan
+        ui->lblChrono->setText(QString::fromUtf8("⏱ ") + temps);
+        ui->lblChrono->setStyleSheet(evalStyle("color:#18D9EF; font-size:22px; font-weight:bold;"));
+        ui->barreChrono->setStyleSheet(QString());
+        ui->lblAlerteChrono->hide();
+    } else {
+        const QString bandeau = "background:#421F28; color:#FF8C99; border:1px solid #C44858;"
+                                "border-radius:8px; padding:8px; font-weight:bold;";
+        ui->barreChrono->setStyleSheet("QProgressBar::chunk { background:#C44858; border-radius:4px; }");
+        ui->lblAlerteChrono->setStyleSheet(evalStyle(bandeau));
+        ui->lblAlerteChrono->show();
+
+        if (s > COMPTE_FINAL) {
+            // 30 dernières secondes : rouge qui clignote (une seconde sur deux)
+            ui->lblChrono->setText(QString::fromUtf8("⏱ ") + temps);
+            ui->lblChrono->setStyleSheet(evalStyle(QString("color:%1; font-size:22px; font-weight:bold;")
+                                                       .arg(s % 2 == 0 ? "#FF8C99" : "#5A2733")));
+            ui->lblAlerteChrono->setText(QString::fromUtf8("⚠  Plus que %1 secondes ! Dépêchez-vous d'enregistrer.").arg(s));
+        } else {
+            // 3 dernières secondes : grands chiffres 3… 2… 1…
+            ui->lblChrono->setText(QString::number(s));
+            ui->lblChrono->setStyleSheet(evalStyle("color:#FF8C99; font-size:54px; font-weight:bold;"));
+            ui->lblAlerteChrono->setText(QString::fromUtf8("⏱  %1…").arg(s));
+        }
+    }
+}
+
+void MainWindow::tempsEcouleEvaluation()
+{
+    m_chronoEvaluation.stop();
+    QApplication::beep();
+
+    // On recommence depuis le début : rien n'est enregistré dans la base
+    const QString id = m_idEvaluationEnEdition;
+    if (id.isEmpty() || !chargerFormulaireModification(id))
+        viderFormulaireEvaluation();          // ajout : formulaire vide
+
+    ui->lblErreur->setText(QString::fromUtf8("⏱ Temps écoulé ! La saisie recommence depuis le début."));
+    demarrerChronoEvaluation();
+    ui->leNom->setFocus();
+}
+
+// ===========================================================================
+//  MODE CLAIR : le bouton change le thème de toute l'application, UNE SEULE FOIS par clic
+//  1) feuille de style globale : Theme::feuilleDeStyle() ou Theme::feuilleDeStyleClaire()
+//  2) styles écrits dans le .ui (page Évaluation) : convertis avec Theme::versClair()
+//  3) styles écrits dans le code : evalStyle() choisit la bonne version à la création
+// ===========================================================================
+void MainWindow::basculerModeClairEvaluation()
+{
+    m_modeClair = !m_modeClair;
+    EvaluationModel::modeClair = m_modeClair;     // utilisé par evalStyle() et par le tableau
+    m_btnModeClair->setText(m_modeClair ? QString::fromUtf8("🌙 Mode sombre")
+                                        : QString::fromUtf8("☀ Mode clair"));
+
+    // Le changement est fait juste après le clic (QTimer::singleShot 0 ms)
+    QTimer::singleShot(0, this, [this] {
+        qApp->setStyleSheet(m_modeClair ? Theme::feuilleDeStyleClaire() : Theme::feuilleDeStyle());
+        appliquerThemeEvaluation();               // styles du .ui
+        appliquerStylesFixesEvaluation();         // indicateur Oracle, cadres, menu, chrono
+        actualiserEvaluations();                  // tableau, statistiques et donut recréés
+    });
+}
+
+// Styles posés une seule fois dans le code (au démarrage) : ré-appliqués selon le thème
+void MainWindow::appliquerStylesFixesEvaluation()
+{
+    ui->lblMode->setStyleSheet(evalStyle(Connection::estModeDemo()
+                                         ? "color:#f5c242; font-size:12px; padding-top:8px;"
+                                         : "color:#67F0B5; font-size:12px; padding-top:8px;"));
+
+    // Cadres des statistiques (comme « Organigramme des équipes »)
+    for (QWidget *carte : {static_cast<QWidget*>(ui->carteStatEvaluations), static_cast<QWidget*>(ui->carteStatTop5),
+                           static_cast<QWidget*>(ui->carteStatRepartition), static_cast<QWidget*>(ui->carteStatRecentes)})
+        carte->setStyleSheet(evalStyle(QString("QFrame#%1 { background:#091522; border:1px solid #1C3045;"
+                                               " border-radius:10px; }").arg(carte->objectName())));
+
+    if (m_menuFlyer)
+        m_menuFlyer->setStyleSheet(evalStyle("QMenu { background:#091522; border:1px solid #243A52; padding:4px; }"
+                                             "QMenu::item { padding:8px 18px; border-radius:6px; color:#EAF2FF; }"
+                                             "QMenu::item:selected { background:#10394B; }"
+                                             "QMenu::item:disabled { color:#3A4D65; }"));
+
+    majEtoilesEvaluation(ui->dsbNote->value());
+    if (m_chronoEvaluation.isActive())
+        majAffichageChronoEvaluation();
+}
+
+// Styles écrits dans le .ui (sous-titre, étoile, aide…) : mémorisés au démarrage, convertis au clic
+void MainWindow::appliquerThemeEvaluation()
+{
+    if (m_stylesUi.isEmpty()) {
+        const QList<QWidget *> widgets = centralWidget()->findChildren<QWidget *>();
+        for (QWidget *w : widgets) {
+            // on ignore ce qui est géré par le code (tableau, cartes, chrono, étoiles, indicateur)
+            if (w->styleSheet().isEmpty() || ui->tableEvaluations->isAncestorOf(w)
+                || ui->carteStatEvaluations->isAncestorOf(w) || ui->carteStatTop5->isAncestorOf(w)
+                || ui->carteStatRepartition->isAncestorOf(w) || ui->carteStatRecentes->isAncestorOf(w)
+                || w == ui->lblMode || w == ui->lblChrono || w == ui->barreChrono
+                || w == ui->lblAlerteChrono || w == ui->lblEtoilesForm)
+                continue;
+            m_stylesUi.append({QPointer<QWidget>(w), w->styleSheet()});
+        }
+    }
+    for (const auto &paire : m_stylesUi)
+        if (paire.first)
+            paire.first->setStyleSheet(m_modeClair ? Theme::versClair(paire.second) : paire.second);
 }
 
 // =============================================================================

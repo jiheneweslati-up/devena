@@ -515,7 +515,7 @@ Build tomorrow</string>
              <bool>true</bool>
             </property>
             <widget class="QWidget" name="contenuEvaluation">
-             <layout class="QVBoxLayout" name="layoutRacine" stretch="0,0,0,1,0">
+             <layout class="QVBoxLayout" name="layoutRacine" stretch="0,0,1,0,0">
               <property name="spacing">
                <number>16</number>
               </property>
@@ -632,409 +632,6 @@ Build tomorrow</string>
                </layout>
               </item>
               <item>
-               <layout class="QHBoxLayout" name="layoutStats">
-                <property name="spacing">
-                 <number>14</number>
-                </property>
-                <item>
-                 <widget class="QFrame" name="frameStatTotal">
-                  <property name="role" stdset="0">
-                   <string>card</string>
-                  </property>
-                  <layout class="QHBoxLayout" name="layoutStatTotal">
-                   <property name="spacing">
-                    <number>14</number>
-                   </property>
-                   <property name="leftMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="topMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="rightMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="bottomMargin">
-                    <number>16</number>
-                   </property>
-                   <item alignment="Qt::AlignTop">
-                    <widget class="QLabel" name="lblIconTotal">
-                     <property name="text">
-                      <string>📋</string>
-                     </property>
-                     <property name="minimumSize">
-                      <size>
-                       <width>50</width>
-                       <height>50</height>
-                      </size>
-                     </property>
-                     <property name="maximumSize">
-                      <size>
-                       <width>50</width>
-                       <height>50</height>
-                      </size>
-                     </property>
-                     <property name="styleSheet">
-                      <string>background: rgba(24,217,239,0.18); border-radius: 10px; font-size: 24px;</string>
-                     </property>
-                     <property name="alignment">
-                      <set>Qt::AlignCenter</set>
-                     </property>
-                    </widget>
-                   </item>
-                   <item>
-                    <layout class="QVBoxLayout" name="layoutTexteTotal">
-                     <property name="spacing">
-                      <number>3</number>
-                     </property>
-                     <item>
-                      <widget class="QLabel" name="lblValTotal">
-                       <property name="role" stdset="0">
-                        <string>statValue</string>
-                       </property>
-                       <property name="text">
-                        <string>0</string>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="QLabel" name="lblLibTotal">
-                       <property name="role" stdset="0">
-                        <string>statLabel</string>
-                       </property>
-                       <property name="text">
-                        <string>Évaluations</string>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="QLabel" name="lblTrendTotal">
-                       <property name="role" stdset="0">
-                        <string>statTrend</string>
-                       </property>
-                       <property name="text">
-                        <string>↗ +0 ce mois</string>
-                       </property>
-                      </widget>
-                     </item>
-                    </layout>
-                   </item>
-                   <item>
-                    <spacer name="spacerStatTotal">
-                     <property name="orientation">
-                      <enum>Qt::Horizontal</enum>
-                     </property>
-                     <property name="sizeHint" stdset="0">
-                      <size>
-                       <width>0</width>
-                       <height>10</height>
-                      </size>
-                     </property>
-                    </spacer>
-                   </item>
-                  </layout>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QFrame" name="frameStatEquipes">
-                  <property name="role" stdset="0">
-                   <string>card</string>
-                  </property>
-                  <layout class="QHBoxLayout" name="layoutStatEquipes">
-                   <property name="spacing">
-                    <number>14</number>
-                   </property>
-                   <property name="leftMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="topMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="rightMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="bottomMargin">
-                    <number>16</number>
-                   </property>
-                   <item alignment="Qt::AlignTop">
-                    <widget class="QLabel" name="lblIconEquipes">
-                     <property name="text">
-                      <string>👥</string>
-                     </property>
-                     <property name="minimumSize">
-                      <size>
-                       <width>50</width>
-                       <height>50</height>
-                      </size>
-                     </property>
-                     <property name="maximumSize">
-                      <size>
-                       <width>50</width>
-                       <height>50</height>
-                      </size>
-                     </property>
-                     <property name="styleSheet">
-                      <string>background: rgba(61,220,151,0.20); border-radius: 10px; font-size: 24px;</string>
-                     </property>
-                     <property name="alignment">
-                      <set>Qt::AlignCenter</set>
-                     </property>
-                    </widget>
-                   </item>
-                   <item>
-                    <layout class="QVBoxLayout" name="layoutTexteEquipes">
-                     <property name="spacing">
-                      <number>3</number>
-                     </property>
-                     <item>
-                      <widget class="QLabel" name="lblValEquipes">
-                       <property name="role" stdset="0">
-                        <string>statValue</string>
-                       </property>
-                       <property name="text">
-                        <string>0</string>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="QLabel" name="lblLibEquipes">
-                       <property name="role" stdset="0">
-                        <string>statLabel</string>
-                       </property>
-                       <property name="text">
-                        <string>Équipes évaluées</string>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="QLabel" name="lblTrendEquipes">
-                       <property name="role" stdset="0">
-                        <string>statTrend</string>
-                       </property>
-                       <property name="text">
-                        <string>sur 0 équipes</string>
-                       </property>
-                      </widget>
-                     </item>
-                    </layout>
-                   </item>
-                   <item>
-                    <spacer name="spacerStatEquipes">
-                     <property name="orientation">
-                      <enum>Qt::Horizontal</enum>
-                     </property>
-                     <property name="sizeHint" stdset="0">
-                      <size>
-                       <width>0</width>
-                       <height>10</height>
-                      </size>
-                     </property>
-                    </spacer>
-                   </item>
-                  </layout>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QFrame" name="frameStatEmployes">
-                  <property name="role" stdset="0">
-                   <string>card</string>
-                  </property>
-                  <layout class="QHBoxLayout" name="layoutStatEmployes">
-                   <property name="spacing">
-                    <number>14</number>
-                   </property>
-                   <property name="leftMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="topMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="rightMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="bottomMargin">
-                    <number>16</number>
-                   </property>
-                   <item alignment="Qt::AlignTop">
-                    <widget class="QLabel" name="lblIconEmployes">
-                     <property name="text">
-                      <string>👤</string>
-                     </property>
-                     <property name="minimumSize">
-                      <size>
-                       <width>50</width>
-                       <height>50</height>
-                      </size>
-                     </property>
-                     <property name="maximumSize">
-                      <size>
-                       <width>50</width>
-                       <height>50</height>
-                      </size>
-                     </property>
-                     <property name="styleSheet">
-                      <string>background: rgba(120,130,240,0.22); border-radius: 10px; font-size: 24px;</string>
-                     </property>
-                     <property name="alignment">
-                      <set>Qt::AlignCenter</set>
-                     </property>
-                    </widget>
-                   </item>
-                   <item>
-                    <layout class="QVBoxLayout" name="layoutTexteEmployes">
-                     <property name="spacing">
-                      <number>3</number>
-                     </property>
-                     <item>
-                      <widget class="QLabel" name="lblValEmployes">
-                       <property name="role" stdset="0">
-                        <string>statValue</string>
-                       </property>
-                       <property name="text">
-                        <string>0</string>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="QLabel" name="lblLibEmployes">
-                       <property name="role" stdset="0">
-                        <string>statLabel</string>
-                       </property>
-                       <property name="text">
-                        <string>Évaluateurs</string>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="QLabel" name="lblTrendEmployes">
-                       <property name="role" stdset="0">
-                        <string>statTrend</string>
-                       </property>
-                       <property name="text">
-                        <string>sur 0 employés</string>
-                       </property>
-                      </widget>
-                     </item>
-                    </layout>
-                   </item>
-                   <item>
-                    <spacer name="spacerStatEmployes">
-                     <property name="orientation">
-                      <enum>Qt::Horizontal</enum>
-                     </property>
-                     <property name="sizeHint" stdset="0">
-                      <size>
-                       <width>0</width>
-                       <height>10</height>
-                      </size>
-                     </property>
-                    </spacer>
-                   </item>
-                  </layout>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QFrame" name="frameStatNote">
-                  <property name="role" stdset="0">
-                   <string>card</string>
-                  </property>
-                  <layout class="QHBoxLayout" name="layoutStatNote">
-                   <property name="spacing">
-                    <number>14</number>
-                   </property>
-                   <property name="leftMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="topMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="rightMargin">
-                    <number>16</number>
-                   </property>
-                   <property name="bottomMargin">
-                    <number>16</number>
-                   </property>
-                   <item alignment="Qt::AlignTop">
-                    <widget class="QLabel" name="lblIconNote">
-                     <property name="text">
-                      <string>⭐</string>
-                     </property>
-                     <property name="minimumSize">
-                      <size>
-                       <width>50</width>
-                       <height>50</height>
-                      </size>
-                     </property>
-                     <property name="maximumSize">
-                      <size>
-                       <width>50</width>
-                       <height>50</height>
-                      </size>
-                     </property>
-                     <property name="styleSheet">
-                      <string>background: rgba(245,194,66,0.18); border-radius: 10px; font-size: 24px;</string>
-                     </property>
-                     <property name="alignment">
-                      <set>Qt::AlignCenter</set>
-                     </property>
-                    </widget>
-                   </item>
-                   <item>
-                    <layout class="QVBoxLayout" name="layoutTexteNote">
-                     <property name="spacing">
-                      <number>3</number>
-                     </property>
-                     <item>
-                      <widget class="QLabel" name="lblValNote">
-                       <property name="role" stdset="0">
-                        <string>statValue</string>
-                       </property>
-                       <property name="text">
-                        <string>0.0</string>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="QLabel" name="lblLibNote">
-                       <property name="role" stdset="0">
-                        <string>statLabel</string>
-                       </property>
-                       <property name="text">
-                        <string>Note moyenne</string>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="QLabel" name="lblTrendNote">
-                       <property name="role" stdset="0">
-                        <string>stars</string>
-                       </property>
-                       <property name="text">
-                        <string>☆☆☆☆☆</string>
-                       </property>
-                      </widget>
-                     </item>
-                    </layout>
-                   </item>
-                   <item>
-                    <spacer name="spacerStatNote">
-                     <property name="orientation">
-                      <enum>Qt::Horizontal</enum>
-                     </property>
-                     <property name="sizeHint" stdset="0">
-                      <size>
-                       <width>0</width>
-                       <height>10</height>
-                      </size>
-                     </property>
-                    </spacer>
-                   </item>
-                  </layout>
-                 </widget>
-                </item>
-               </layout>
-              </item>
-              <item>
                <widget class="QFrame" name="frameOnglets">
                 <property name="role" stdset="0">
                  <string>tabBar</string>
@@ -1103,6 +700,35 @@ Build tomorrow</string>
                    </property>
                    <property name="checkable">
                     <bool>true</bool>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnNouvelle">
+                   <property name="cursor">
+                    <cursorShape>PointingHandCursor</cursorShape>
+                   </property>
+                   <property name="role" stdset="0">
+                    <string>primary</string>
+                   </property>
+                   <property name="text">
+                    <string>+ Nouvelle évaluation</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnFlyer">
+                   <property name="cursor">
+                    <cursorShape>PointingHandCursor</cursorShape>
+                   </property>
+                   <property name="toolTip">
+                    <string>Créer un flyer (affiche PNG)</string>
+                   </property>
+                   <property name="role" stdset="0">
+                    <string>secondary</string>
+                   </property>
+                   <property name="text">
+                    <string>🖼 Flyer</string>
                    </property>
                   </widget>
                  </item>
@@ -1305,61 +931,6 @@ Build tomorrow</string>
                       </property>
                      </spacer>
                     </item>
-                    <item>
-                     <widget class="QPushButton" name="btnFiche">
-                      <property name="cursor">
-                       <cursorShape>PointingHandCursor</cursorShape>
-                      </property>
-                      <property name="toolTip">
-                       <string>Fiche PDF de l'évaluation sélectionnée</string>
-                      </property>
-                      <property name="role" stdset="0">
-                       <string>secondary</string>
-                      </property>
-                      <property name="text">
-                       <string>📄 Fiche PDF</string>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <widget class="QPushButton" name="btnModifier">
-                      <property name="cursor">
-                       <cursorShape>PointingHandCursor</cursorShape>
-                      </property>
-                      <property name="role" stdset="0">
-                       <string>secondary</string>
-                      </property>
-                      <property name="text">
-                       <string>✎ Modifier</string>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <widget class="QPushButton" name="btnSupprimer">
-                      <property name="cursor">
-                       <cursorShape>PointingHandCursor</cursorShape>
-                      </property>
-                      <property name="role" stdset="0">
-                       <string>danger</string>
-                      </property>
-                      <property name="text">
-                       <string>🗑 Supprimer</string>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <widget class="QPushButton" name="btnNouvelle">
-                      <property name="cursor">
-                       <cursorShape>PointingHandCursor</cursorShape>
-                      </property>
-                      <property name="role" stdset="0">
-                       <string>primary</string>
-                      </property>
-                      <property name="text">
-                       <string>+ Nouvelle évaluation</string>
-                      </property>
-                     </widget>
-                    </item>
                    </layout>
                   </item>
                  </layout>
@@ -1419,6 +990,52 @@ Build tomorrow</string>
                        </property>
                        <property name="text">
                         <string>Les champs marqués d'un * sont obligatoires.</string>
+                       </property>
+                      </widget>
+                     </item>
+                     <item>
+                      <layout class="QHBoxLayout" name="layoutChrono">
+                       <property name="spacing">
+                        <number>12</number>
+                       </property>
+                       <item>
+                        <widget class="QLabel" name="lblChrono">
+                         <property name="minimumSize">
+                          <size>
+                           <width>130</width>
+                           <height>0</height>
+                          </size>
+                         </property>
+                         <property name="text">
+                          <string>⏱ 02:30</string>
+                         </property>
+                        </widget>
+                       </item>
+                       <item>
+                        <widget class="QProgressBar" name="barreChrono">
+                         <property name="maximumSize">
+                          <size>
+                           <width>16777215</width>
+                           <height>8</height>
+                          </size>
+                         </property>
+                         <property name="textVisible">
+                          <bool>false</bool>
+                         </property>
+                        </widget>
+                       </item>
+                      </layout>
+                     </item>
+                     <item>
+                      <widget class="QLabel" name="lblAlerteChrono">
+                       <property name="text">
+                        <string />
+                       </property>
+                       <property name="alignment">
+                        <set>Qt::AlignCenter</set>
+                       </property>
+                       <property name="wordWrap">
+                        <bool>true</bool>
                        </property>
                       </widget>
                      </item>
@@ -1709,13 +1326,15 @@ Build tomorrow</string>
                       <widget class="QLabel" name="lblAide">
                        <property name="text">
                         <string>• L'identifiant (EV05, EV06...) est généré automatiquement.
-• Le nom et le type sont obligatoires (20 caractères max).
+• Le nom et le type sont obligatoires (20 octets max : une lettre accentuée compte double).
 • La note est comprise entre 0 et 20 (pas de 0,5).
 • La date ne peut pas être dans le futur.
 • La remarque contient entre 3 et 200 caractères.
 • Pas deux évaluations avec le même nom, le même type et la même date.
 • Une évaluation liée à des équipes ou des employés ne peut pas être supprimée.
-• Une note inférieure à 10/20 déclenche une alerte.</string>
+• Une note inférieure à 10/20 déclenche une alerte.
+• Temps de saisie : 2 min 30 pour un ajout, 1 min 30 pour une modification.
+  Si le temps est écoulé, le formulaire recommence depuis le début.</string>
                        </property>
                        <property name="styleSheet">
                         <string>color: #DCE7F4; font-size: 12px; line-height: 150%;</string>
@@ -1862,7 +1481,7 @@ Build tomorrow</string>
                         <string>sectionTitle</string>
                        </property>
                        <property name="text">
-                        <string>⚠  Évaluations à surveiller (note &lt; 3)</string>
+                        <string>⚠  Évaluations à surveiller (note &lt; 10/20)</string>
                        </property>
                       </widget>
                      </item>
@@ -1948,176 +1567,113 @@ Build tomorrow</string>
                </widget>
               </item>
               <item>
-               <layout class="QHBoxLayout" name="layoutBas" stretch="4,4,4">
+               <widget class="QLabel" name="lblTitreStatistiques">
+                <property name="role" stdset="0">
+                 <string>sectionTitle</string>
+                </property>
+                <property name="text">
+                 <string>Statistiques</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="layoutStatistiques" stretch="1,1,1,1">
                 <property name="spacing">
                  <number>14</number>
                 </property>
                 <item>
-                 <widget class="QFrame" name="frameBarres">
+                 <widget class="QFrame" name="carteStatEvaluations">
                   <property name="role" stdset="0">
                    <string>card</string>
                   </property>
-                  <layout class="QVBoxLayout" name="layoutBarres">
+                  <layout class="QVBoxLayout" name="layoutCarteEvaluations">
                    <property name="spacing">
                     <number>10</number>
                    </property>
                    <property name="leftMargin">
-                    <number>16</number>
+                    <number>18</number>
                    </property>
                    <property name="topMargin">
                     <number>14</number>
                    </property>
                    <property name="rightMargin">
-                    <number>16</number>
+                    <number>18</number>
                    </property>
                    <property name="bottomMargin">
                     <number>14</number>
                    </property>
-                   <item>
-                    <widget class="QLabel" name="lblTitreBarres">
-                     <property name="role" stdset="0">
-                      <string>sectionTitle</string>
-                     </property>
-                     <property name="text">
-                      <string>📊  Notes des équipes (top 5)</string>
-                     </property>
-                    </widget>
-                   </item>
-                   <item>
-                    <widget class="ChartView" name="chartBarres">
-                     <property name="minimumSize">
-                      <size>
-                       <width>0</width>
-                       <height>190</height>
-                      </size>
-                     </property>
-                    </widget>
-                   </item>
                   </layout>
                  </widget>
                 </item>
                 <item>
-                 <widget class="QFrame" name="frameDonut">
+                 <widget class="QFrame" name="carteStatTop5">
                   <property name="role" stdset="0">
                    <string>card</string>
                   </property>
-                  <layout class="QVBoxLayout" name="layoutDonutCarte">
+                  <layout class="QVBoxLayout" name="layoutCarteTop5">
                    <property name="spacing">
                     <number>10</number>
                    </property>
                    <property name="leftMargin">
-                    <number>16</number>
+                    <number>18</number>
                    </property>
                    <property name="topMargin">
                     <number>14</number>
                    </property>
                    <property name="rightMargin">
-                    <number>16</number>
+                    <number>18</number>
                    </property>
                    <property name="bottomMargin">
                     <number>14</number>
                    </property>
-                   <item>
-                    <widget class="QLabel" name="lblTitreDonut">
-                     <property name="role" stdset="0">
-                      <string>sectionTitle</string>
-                     </property>
-                     <property name="text">
-                      <string>🎯  Répartition des notes</string>
-                     </property>
-                    </widget>
-                   </item>
-                   <item>
-                    <layout class="QHBoxLayout" name="layoutDonut" stretch="0,1">
-                     <property name="spacing">
-                      <number>14</number>
-                     </property>
-                     <item>
-                      <widget class="QWidget" name="zoneDonut">
-                       <property name="minimumSize">
-                        <size>
-                         <width>180</width>
-                         <height>180</height>
-                        </size>
-                       </property>
-                       <property name="maximumSize">
-                        <size>
-                         <width>180</width>
-                         <height>180</height>
-                        </size>
-                       </property>
-                       <layout class="QGridLayout" name="layoutZoneDonut">
-                        <property name="leftMargin">
-                         <number>0</number>
-                        </property>
-                        <property name="topMargin">
-                         <number>0</number>
-                        </property>
-                        <property name="rightMargin">
-                         <number>0</number>
-                        </property>
-                        <property name="bottomMargin">
-                         <number>0</number>
-                        </property>
-                        <item row="0" column="0">
-                         <widget class="ChartView" name="chartDonut" />
-                        </item>
-                        <item row="0" column="0" alignment="Qt::AlignCenter">
-                         <widget class="QLabel" name="lblCentreDonut">
-                          <property name="text">
-                           <string>0.0</string>
-                          </property>
-                          <property name="alignment">
-                           <set>Qt::AlignCenter</set>
-                          </property>
-                         </widget>
-                        </item>
-                       </layout>
-                      </widget>
-                     </item>
-                     <item>
-                      <layout class="QVBoxLayout" name="layoutLegende">
-                       <property name="spacing">
-                        <number>9</number>
-                       </property>
-                      </layout>
-                     </item>
-                    </layout>
-                   </item>
                   </layout>
                  </widget>
                 </item>
                 <item>
-                 <widget class="QFrame" name="frameRecentes">
+                 <widget class="QFrame" name="carteStatRepartition">
                   <property name="role" stdset="0">
                    <string>card</string>
                   </property>
-                  <layout class="QVBoxLayout" name="layoutRecentes">
+                  <layout class="QVBoxLayout" name="layoutCarteRepartition">
                    <property name="spacing">
-                    <number>12</number>
+                    <number>10</number>
                    </property>
                    <property name="leftMargin">
-                    <number>16</number>
+                    <number>18</number>
                    </property>
                    <property name="topMargin">
                     <number>14</number>
                    </property>
                    <property name="rightMargin">
-                    <number>16</number>
+                    <number>18</number>
                    </property>
                    <property name="bottomMargin">
                     <number>14</number>
                    </property>
-                   <item>
-                    <widget class="QLabel" name="lblTitreRecentes">
-                     <property name="role" stdset="0">
-                      <string>sectionTitle</string>
-                     </property>
-                     <property name="text">
-                      <string>🕒  Dernières évaluations</string>
-                     </property>
-                    </widget>
-                   </item>
+                  </layout>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QFrame" name="carteStatRecentes">
+                  <property name="role" stdset="0">
+                   <string>card</string>
+                  </property>
+                  <layout class="QVBoxLayout" name="layoutCarteRecentes">
+                   <property name="spacing">
+                    <number>10</number>
+                   </property>
+                   <property name="leftMargin">
+                    <number>18</number>
+                   </property>
+                   <property name="topMargin">
+                    <number>14</number>
+                   </property>
+                   <property name="rightMargin">
+                    <number>18</number>
+                   </property>
+                   <property name="bottomMargin">
+                    <number>14</number>
+                   </property>
                   </layout>
                  </widget>
                 </item>
