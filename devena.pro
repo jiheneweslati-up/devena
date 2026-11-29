@@ -1,24 +1,26 @@
-QT += core gui widgets sql printsupport
-
+QT += core gui widgets sql printsupport charts network multimedia
 CONFIG += c++17
+TEMPLATE = app
+TARGET = devena
 
+# Module de Rayan : login, tableau de bord, Employes,
+# droits d'acces par role, mot de passe oublie par email, connexion par reconnaissance faciale.
+# (Les autres modules sont dans l'application integree, branche main : DEVENA_INTEGRATION.)
 SOURCES += \
     main.cpp \
-    mainwindow.cpp \
-    projet.cpp \
-    employe.cpp \
+    appshell.cpp \
     connection.cpp \
-    SessionManager.cpp
+    SessionManager.cpp \
+    motdepasseoublie.cpp \
+    faceid.cpp \
+    mailer.cpp \
+    employee.cpp
 
 HEADERS += \
-    mainwindow.h \
-    projet.h \
-    employe.h \
+    appshell.h \
     connection.h \
-    SessionManager.h
-
-FORMS += \
-    employe.ui
-
-RESOURCES += \
-    resources.qrc
+    SessionManager.h \
+    motdepasseoublie.h \
+    faceid.h \
+    mailer.h \
+    employee.h

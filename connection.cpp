@@ -39,6 +39,16 @@ bool Connection::createConnection() {
     db.setPassword("esprit2006");           // Mot de passe Oracle
 
     if (db.open()) {
+        // Les modules Equipes (Alaa) et Projets (Jihene) utilisent la connexion
+        // par defaut de Qt : on l'ouvre aussi, avec les memes parametres.
+        if (!QSqlDatabase::contains(QSqlDatabase::defaultConnection)) {
+            QSqlDatabase defaut = QSqlDatabase::addDatabase("QODBC");
+            defaut.setDatabaseName(db.databaseName());
+            defaut.setUserName(db.userName());
+            defaut.setPassword(db.password());
+            if (!defaut.open())
+                qDebug() << "[Devena] Connexion par defaut non ouverte :" << defaut.lastError().text();
+        }
         qDebug() << "[Devena] Connexion Oracle/ODBC établie via DSN : Source_ProjetC++";
         return true;
     }

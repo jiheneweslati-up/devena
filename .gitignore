@@ -11,3 +11,11 @@ ui_*.h
 qrc_*.cpp
 *.pro.user
 *.pro.user.*
+.qtcreator/
+
+# Configuration d'envoi d'emails : contient un mot de passe, ne jamais la pousser
+smtp_config.ini
+
+# Reconnaissance faciale : modeles telecharges par installer_faceid.bat, cache Python
+faceid/models/
+__pycache__/

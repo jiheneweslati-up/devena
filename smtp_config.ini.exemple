@@ -1,0 +1,14 @@
+; Configuration de l'envoi d'emails de Devena (mot de passe oublie).
+; 1. Copiez ce fichier sous le nom smtp_config.ini, dans le dossier du projet.
+; 2. Remplissez l'adresse Gmail de l'application et son mot de passe d'application
+;    (compte Google > Securite > Validation en deux etapes > Mots de passe des applications).
+; NE POUSSEZ JAMAIS smtp_config.ini SUR GITHUB : il contient un mot de passe.
+
+[smtp]
+serveur=smtp.gmail.com
+port=465
+utilisateur=votre.adresse@gmail.com
+mot_de_passe=xxxx xxxx xxxx xxxx
+nom_expediteur=Devena
+; true = si l'envoi echoue, afficher le code a l'ecran (demonstration seulement). Laisser a false.
+secours_demo=false
