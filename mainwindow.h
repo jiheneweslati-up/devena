@@ -37,6 +37,7 @@ private:
     void ajouterMembre(bool automatique, int indexEquipe = -1);
 
     void voirEquipe(int index);
+    void afficherMembresEquipe(int index);
 
     QImage creerQR(const QString &code) const;
     void afficherQR(int index);

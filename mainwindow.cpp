@@ -58,6 +58,13 @@
 #include <QImage>
 #include <QByteArray>
 #include <QVector>
+#include <QSqlRecord>
+#include <QFileDialog>
+#include <QPushButton>
+#include <QHBoxLayout>
+#include <QPrinter>
+#include <QTextDocument>
+#include <QSqlRecord>
 /* =====================================================
    STYLE DARK
    ===================================================== */
@@ -600,6 +607,37 @@ void MainWindow::creerInterface()
     m_table->setMaximumHeight(280);
     m_table->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     v->addWidget(m_table);
+    // Double-clic sur une equipe
+    connect(m_table, &QTableWidget::cellDoubleClicked,
+            this, [this](int row, int column)
+            {
+                Q_UNUSED(column);
+
+                QTableWidgetItem *item = m_table->item(row, 0);
+
+                if (!item)
+                    return;
+
+                QString idTexte = item->text().trimmed();
+
+                if (idTexte.startsWith("E", Qt::CaseInsensitive))
+                    idTexte.remove(0, 1);
+
+                bool ok;
+                int idEquipe = idTexte.toInt(&ok);
+
+                if (!ok)
+                    return;
+
+                for (int i = 0; i < m_equipes.size(); ++i)
+                {
+                    if (m_equipes[i].id() == idEquipe)
+                    {
+                        afficherMembresEquipe(i);
+                        break;
+                    }
+                }
+            });
     /* ================= ORGANIGRAMME ================= */
 
     QLabel *statsTitle = new QLabel("Organigramme des equipes");
@@ -2503,7 +2541,7 @@ QImage MainWindow::creerBadge(const Equipe &e,
     const int yAge = startY + stepY * 4;
     p.setPen(QPen(cyan, 2.2));
     p.drawRoundedRect(iconX - 11, yAge - 22, 22, 18, 4, 4);
-    p.drawEllipse(QPoint(iconX - 4, yAge - 15), 2.5, 2.5);
+   p.drawEllipse(QPointF(iconX - 4, yAge - 15), 2.5, 2.5);
     p.drawArc(iconX - 8, yAge - 12, 8, 6, 0, 180 * 16);
     p.drawLine(iconX + 2, yAge - 16, iconX + 8, yAge - 16);
     p.drawLine(iconX + 2, yAge - 12, iconX + 8, yAge - 12);
@@ -2888,6 +2926,447 @@ void MainWindow::afficherEquipes()
     delete model;
 
 } // Fin de afficherEquipes()
+
+
+
+
+void MainWindow::afficherMembresEquipe(int index)
+{
+    if (index < 0 || index >= m_equipes.size())
+        return;
+
+    const Equipe &e = m_equipes[index];
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Membres de l'equipe " + e.nom());
+    dialog.resize(900, 520);
+
+    dialog.setStyleSheet(
+        "QDialog { background-color: #050B14; }"
+        "QTableWidget {"
+        "background-color: #07111D;"
+        "alternate-background-color: #0B1929;"
+        "color: #F4F7FB;"
+        "gridline-color: #1C3448;"
+        "border: 1px solid #1C3448;"
+        "}"
+        "QHeaderView::section {"
+        "background-color: #142334;"
+        "color: #18D9EF;"
+        "padding: 10px;"
+        "font-weight: bold;"
+        "border: none;"
+        "}"
+        "QTableCornerButton::section {"
+        "background-color: #142334;"
+        "border: none;"
+        "}"
+        "QPushButton {"
+        "background-color: #142334;"
+        "color: #F4F7FB;"
+        "border: 1px solid #1C3448;"
+        "border-radius: 7px;"
+        "padding: 10px 20px;"
+        "font-weight: bold;"
+        "min-width: 120px;"
+        "}"
+        "QPushButton:hover {"
+        "background-color: #1C3448;"
+        "border: 1px solid #18D9EF;"
+        "}"
+        "QPushButton#pdfButton {"
+        "background-color: #18D9EF;"
+        "color: #050B14;"
+        "border: none;"
+        "}"
+        );
+
+    QVBoxLayout *layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(15, 15, 15, 15);
+    layout->setSpacing(12);
+
+    QLabel *titre = new QLabel(
+        "Liste des membres - " + e.nom()
+        );
+
+    titre->setStyleSheet(
+        "color: #18D9EF;"
+        "font-size: 20px;"
+        "font-weight: bold;"
+        "padding: 8px;"
+        );
+
+    layout->addWidget(titre);
+
+    QTableWidget *table = new QTableWidget;
+
+    table->setColumnCount(6);
+
+    table->setHorizontalHeaderLabels({
+        "ID", "Nom", "Prenom",
+        "Sexe", "Age", "Competence"
+    });
+
+    // Recuperer les membres
+    QSqlQuery query;
+
+    QString idEquipe = "e" + QString::number(e.id());
+
+    query.prepare(
+        "SELECT ID_PARTICIPANT, NOM, PRENOM, SEXE, "
+        "COMPETENCES "
+        "FROM PARTICIPANTS "
+        "WHERE ID_EQUIPE = :id"
+        );
+
+    query.bindValue(":id", idEquipe);
+
+    if (!query.exec())
+    {
+        QMessageBox::critical(
+            &dialog,
+            "Erreur SQL",
+            query.lastError().text()
+            );
+        return;
+    }
+
+    int ligne = 0;
+
+    while (query.next())
+    {
+        table->insertRow(ligne);
+
+        for (int col = 0; col < 5; col++)
+        {
+            QString valeur = query.value(col).toString().trimmed();
+
+            if (valeur.isEmpty())
+                valeur = "-";
+
+            QTableWidgetItem *item = new QTableWidgetItem(valeur);
+            item->setTextAlignment(Qt::AlignCenter);
+
+            table->setItem(ligne, col, item);
+        }
+
+        // Afficher le sexe
+        QString sexe = query.value(3).toString().trimmed();
+
+        table->setItem(ligne, 3,
+                       new QTableWidgetItem(sexe.isEmpty() ? "-" : sexe));
+
+        // Age non disponible dans la table PARTICIPANTS
+        table->setItem(ligne, 4, new QTableWidgetItem("-"));
+
+        // Competence
+        table->setItem(ligne, 5,
+                       new QTableWidgetItem(query.value(4).toString()));
+
+        ligne++;
+    }
+
+    table->horizontalHeader()->setSectionResizeMode(
+        QHeaderView::Stretch
+        );
+
+    table->verticalHeader()->setVisible(false);
+
+    table->setEditTriggers(
+        QAbstractItemView::NoEditTriggers
+        );
+
+    table->setSelectionBehavior(
+        QAbstractItemView::SelectRows
+        );
+
+    table->setAlternatingRowColors(true);
+
+    layout->addWidget(table);
+
+    // Boutons en bas
+    QHBoxLayout *boutonsLayout = new QHBoxLayout;
+    boutonsLayout->addStretch();
+
+    QPushButton *btnPDF =
+        new QPushButton("Enregistrer PDF");
+
+    btnPDF->setObjectName("pdfButton");
+
+    QPushButton *btnFermer =
+        new QPushButton("Fermer");
+
+    boutonsLayout->addWidget(btnPDF);
+    boutonsLayout->addWidget(btnFermer);
+
+    layout->addLayout(boutonsLayout);
+
+
+    // Exporter en PDF avec le design DEVENA
+    connect(btnPDF, &QPushButton::clicked, &dialog, [&]()
+            {
+                QString chemin = QFileDialog::getSaveFileName(
+                    &dialog,
+                    "Exporter les membres en PDF",
+                    "Membres_" + e.nom() + ".pdf",
+                    "PDF (*.pdf)"
+                    );
+
+                if (chemin.isEmpty())
+                    return;
+
+                if (!chemin.endsWith(".pdf", Qt::CaseInsensitive))
+                    chemin += ".pdf";
+
+                QPdfWriter pdf(chemin);
+                pdf.setPageSize(QPageSize(QPageSize::A4));
+                pdf.setPageOrientation(QPageLayout::Landscape);
+                pdf.setResolution(96);
+
+                QPainter painter(&pdf);
+
+                if (!painter.isActive())
+                {
+                    QMessageBox::warning(
+                        &dialog,
+                        "Erreur",
+                        "Impossible de creer le PDF."
+                        );
+                    return;
+                }
+
+                painter.setRenderHint(QPainter::Antialiasing);
+                painter.setRenderHint(QPainter::TextAntialiasing);
+
+                const QColor navy("#071421");
+                const QColor navyCard("#102538");
+                const QColor turquoise("#18D9EF");
+                const QColor white("#FFFFFF");
+                const QColor grey("#8EA0B7");
+                const QColor lineColor("#29445A");
+
+                const int W = painter.viewport().width();
+                const int H = painter.viewport().height();
+
+                const int margin = 35;
+                const int availableWidth = W - 2 * margin;
+
+                const int headerHeight = 45;
+                const int rowHeight = 38;
+
+                // Colonnes du tableau
+                const int nbColonnes = table->columnCount();
+
+                QVector<int> widths;
+                int largeur = availableWidth / nbColonnes;
+                int utilise = 0;
+
+                for (int i = 0; i < nbColonnes; i++)
+                {
+                    int w = (i == nbColonnes - 1)
+                    ? availableWidth - utilise
+                    : largeur;
+
+                    widths.append(w);
+                    utilise += w;
+                }
+
+                // Dessiner l'entete DEVENA
+                auto dessinerHeader = [&]()
+                {
+                    painter.fillRect(0, 0, W, H, navy);
+
+                    painter.setPen(turquoise);
+                    painter.setFont(QFont("Segoe UI", 25, QFont::Bold));
+
+                    painter.drawText(
+                        QRect(margin, 25, availableWidth, 42),
+                        Qt::AlignLeft | Qt::AlignVCenter,
+                        "DEVENA"
+                        );
+
+                    painter.setPen(grey);
+                    painter.setFont(QFont("Segoe UI", 9));
+
+                    painter.drawText(
+                        QRect(margin, 68, availableWidth, 22),
+                        Qt::AlignLeft,
+                        "SMART HACKATHON MANAGEMENT"
+                        );
+
+                    painter.setPen(turquoise);
+                    painter.setFont(QFont("Segoe UI", 15, QFont::Bold));
+
+                    painter.drawText(
+                        QRect(margin, 105, availableWidth, 30),
+                        Qt::AlignCenter,
+                        "LISTE DES MEMBRES"
+                        );
+
+                    painter.setPen(white);
+                    painter.setFont(QFont("Segoe UI", 11, QFont::Bold));
+
+                    painter.drawText(
+                        QRect(margin, 140, availableWidth, 25),
+                        Qt::AlignCenter,
+                        "Equipe : " + e.nom()
+                        );
+
+                    painter.setPen(QPen(turquoise, 2));
+
+                    painter.drawLine(
+                        margin, 175,
+                        W - margin, 175
+                        );
+
+                    painter.setPen(grey);
+                    painter.setFont(QFont("Segoe UI", 9));
+
+                    painter.drawText(
+                        QRect(margin, 180, availableWidth, 22),
+                        Qt::AlignLeft,
+                        "Nombre total de membres : "
+                            + QString::number(table->rowCount())
+                        );
+
+                    // En-tete du tableau
+                    int y = 215;
+                    int x = margin;
+
+                    painter.setPen(Qt::NoPen);
+                    painter.setBrush(navyCard);
+
+                    painter.drawRoundedRect(
+                        QRect(margin, y, availableWidth, headerHeight),
+                        6, 6
+                        );
+
+                    painter.setFont(QFont("Segoe UI", 9, QFont::Bold));
+                    painter.setPen(turquoise);
+
+                    for (int c = 0; c < nbColonnes; c++)
+                    {
+                        QString titre = table->horizontalHeaderItem(c)
+                        ? table->horizontalHeaderItem(c)->text()
+                        : "";
+
+                        painter.drawText(
+                            QRect(x + 5, y, widths[c] - 10, headerHeight),
+                            Qt::AlignCenter,
+                            titre
+                            );
+
+                        x += widths[c];
+                    }
+
+                    return y + headerHeight;
+                };
+
+                // Dessiner le footer
+                auto dessinerFooter = [&]()
+                {
+                    painter.setPen(lineColor);
+
+                    painter.drawLine(
+                        margin, H - 48,
+                        W - margin, H - 48
+                        );
+
+                    painter.setPen(turquoise);
+                    painter.setFont(QFont("Segoe UI", 9, QFont::Bold));
+
+                    painter.drawText(
+                        QRect(margin, H - 40, availableWidth, 20),
+                        Qt::AlignCenter,
+                        "DEVENA - HACK TODAY / BUILD TOMORROW"
+                        );
+                };
+
+                // Premiere page
+                int y = dessinerHeader();
+
+                // Parcourir les membres
+                for (int r = 0; r < table->rowCount(); r++)
+                {
+                    // Nouvelle page si necessaire
+                    if (y + rowHeight > H - 65)
+                    {
+                        dessinerFooter();
+
+                        pdf.newPage();
+                        y = dessinerHeader();
+                    }
+
+                    QColor rowColor = (r % 2 == 0)
+                                          ? QColor("#102538")
+                                          : QColor("#0B1C2B");
+
+                    painter.setPen(Qt::NoPen);
+                    painter.setBrush(rowColor);
+
+                    painter.drawRect(
+                        margin, y,
+                        availableWidth, rowHeight
+                        );
+
+                    painter.setFont(QFont("Segoe UI", 8));
+                    painter.setPen(white);
+
+                    int x = margin;
+
+                    for (int c = 0; c < nbColonnes; c++)
+                    {
+                        QTableWidgetItem *item = table->item(r, c);
+
+                        QString valeur = item
+                                             ? item->text()
+                                             : "-";
+
+                        if (valeur.trimmed().isEmpty())
+                            valeur = "-";
+
+                        painter.drawText(
+                            QRect(x + 5, y + 2, widths[c] - 10, rowHeight - 4),
+                            Qt::AlignCenter,
+                            painter.fontMetrics().elidedText(
+                                valeur,
+                                Qt::ElideRight,
+                                widths[c] - 14
+                                )
+                            );
+
+                        x += widths[c];
+                    }
+
+                    painter.setPen(QPen(lineColor, 1));
+
+                    painter.drawLine(
+                        margin, y + rowHeight,
+                        W - margin, y + rowHeight
+                        );
+
+                    y += rowHeight;
+                }
+
+                // Footer derniere page
+                dessinerFooter();
+
+                painter.end();
+
+                QMessageBox::information(
+                    &dialog,
+                    "Export PDF",
+                    "La liste des membres a ete exportee avec succes."
+                    );
+            });
+
+    connect(btnFermer, &QPushButton::clicked,
+            &dialog, &QDialog::accept);
+
+    dialog.exec();
+}
+
+
 /* =====================================================
    COURBE (Corrigée : à 0.0 s'il n'y a pas de membres)
    ===================================================== */
