@@ -3013,8 +3013,7 @@ void MainWindow::afficherMembresEquipe(int index)
     QString idEquipe = "e" + QString::number(e.id());
 
     query.prepare(
-        "SELECT ID_PARTICIPANT, NOM, PRENOM, SEXE, "
-        "COMPETENCES "
+        "SELECT ID_PARTICIPANT, NOM, PRENOM, SEXE, AGE, COMPETENCES "
         "FROM PARTICIPANTS "
         "WHERE ID_EQUIPE = :id"
         );
@@ -3037,7 +3036,7 @@ void MainWindow::afficherMembresEquipe(int index)
     {
         table->insertRow(ligne);
 
-        for (int col = 0; col < 5; col++)
+        for (int col = 0; col < 6; col++)
         {
             QString valeur = query.value(col).toString().trimmed();
 
@@ -3050,22 +3049,8 @@ void MainWindow::afficherMembresEquipe(int index)
             table->setItem(ligne, col, item);
         }
 
-        // Afficher le sexe
-        QString sexe = query.value(3).toString().trimmed();
-
-        table->setItem(ligne, 3,
-                       new QTableWidgetItem(sexe.isEmpty() ? "-" : sexe));
-
-        // Age non disponible dans la table PARTICIPANTS
-        table->setItem(ligne, 4, new QTableWidgetItem("-"));
-
-        // Competence
-        table->setItem(ligne, 5,
-                       new QTableWidgetItem(query.value(4).toString()));
-
         ligne++;
     }
-
     table->horizontalHeader()->setSectionResizeMode(
         QHeaderView::Stretch
         );
