@@ -1,16 +1,19 @@
-QT += widgets printsupport sql
+
+QT += core gui widgets printsupport sql
 CONFIG += c++17
 
 SOURCES += \
-   equipe.cpp \
-   main.cpp \
-   mainwindow.cpp \
-   connection.cpp
+    arduino.cpp \
+    equipe.cpp \
+    main.cpp \
+    mainwindow.cpp \
+    connection.cpp
+
 HEADERS += \
+    arduino.h \
     connection.h \
     equipe.h \
     mainwindow.h
-    connection.h
 
 FORMS += \
     mainwindow.ui

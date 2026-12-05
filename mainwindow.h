@@ -1,29 +1,39 @@
+
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
-#include "equipe.h"
-
 #include <QMainWindow>
+#include <QWidget>
+#include <QLabel>
+#include <QLineEdit>
+#include <QTableWidget>
+#include <QComboBox>
+#include <QPushButton>
 #include <QVector>
 #include <QString>
 #include <QImage>
 #include <QPixmap>
 #include <QDate>
-#include <QPushButton>
-#include <QComboBox>
+#include <QByteArray>
+
+#include "equipe.h"
+#include "arduino.h"
 
 
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
-
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
+private slots:
+
+    void update_label();
+
+
 private:
     void creerInterface();
-
     int prochainIdEquipe() const;
     int prochainIdParticipant() const;
 
@@ -65,9 +75,9 @@ private:
     void changerModeClair();
 
 private:
-    class QTableWidget *m_table;
-    class QLineEdit *m_recherche;
-    class QComboBox *m_filtre;
+    QTableWidget *m_table;
+    QLineEdit *m_recherche;
+    QComboBox *m_filtre;
     QComboBox *m_tri = nullptr;
     QPushButton *m_ordreTri = nullptr;
 
@@ -75,6 +85,7 @@ private:
 
     void trierEquipes();
     class QLabel *m_notification;
+    QLabel *arduinoStatus;
     class QLabel *m_courbe;
 
     class QLabel *m_totalEquipes;
@@ -84,6 +95,8 @@ private:
 
     class QWidget *m_side;
     Equipe Etmp;
+    QByteArray data;
+    Arduino A;
 
     QVector<Equipe> m_equipes;
     QVector<Participant> m_participants;

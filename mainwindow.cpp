@@ -65,6 +65,7 @@
 #include <QPrinter>
 #include <QTextDocument>
 #include <QSqlRecord>
+#include <QTimer>
 /* =====================================================
    STYLE DARK
    ===================================================== */
@@ -322,7 +323,8 @@ MainWindow::MainWindow(QWidget *parent)
     m_totalMembres(nullptr),
     m_totalHommes(nullptr),
     m_totalFemmes(nullptr),
-    m_side(nullptr),
+     m_side(nullptr),
+    arduinoStatus(nullptr),
     m_modeClair(false)
 {
     resize(1400, 900);
@@ -333,11 +335,64 @@ MainWindow::MainWindow(QWidget *parent)
 
     creerInterface();
 
+    int ret = A.connect_arduino();
+    switch(ret)
+    {
+    case 0:
+        qDebug() << "Arduino connecté : "
+                 << A.getarduino_port_name();
+        break;
+
+    case 1:
+        qDebug() << "Arduino disponible mais non connecté";
+        break;
+
+    case -1:
+        qDebug() << "Arduino non disponible";
+        break;
+    }
+    // AJOUTE CE BLOC ICI
+    if (ret == 0)
+    {
+        arduinoStatus->setText("Arduino : Connecte");
+    }
+    else
+    {
+        arduinoStatus->setText("Arduino : Non connecte");
+    }
+
+    // Lecture périodique des données envoyées par Arduino
+    QTimer *timerArduino = new QTimer(this);
+
+    connect(timerArduino, &QTimer::timeout,
+            this, &MainWindow::update_label);
+
+    timerArduino->start(50);
+
     rafraichir();
 }
-
 MainWindow::~MainWindow()
 {
+    A.close_arduino();
+}
+void MainWindow::update_label()
+{
+    data += A.read_from_arduino();
+
+    int position;
+
+    while ((position = data.indexOf('\n')) != -1)
+    {
+        QByteArray ligne = data.left(position);
+        data.remove(0, position + 1);
+
+        QString uid = QString::fromUtf8(ligne).trimmed();
+
+        if (!uid.isEmpty())
+        {
+            qDebug() << "UID RFID :" << uid;
+        }
+    }
 }
 /* =====================================================
    INTERFACE
@@ -466,6 +521,18 @@ void MainWindow::creerInterface()
 
     header->addWidget(user);
     v->addLayout(header);
+    // ================= ARDUINO =================
+
+  arduinoStatus = new QLabel("Arduino : En attente de connexion");
+    arduinoStatus->setObjectName("arduinoStatus");
+
+    arduinoStatus->setStyleSheet(
+        "color:#18D9EF;"
+        "font-size:13px;"
+        "padding:5px;"
+        );
+
+    v->addWidget(arduinoStatus);
 
     /* ================= ACTIONS (Boutons 3la l'imin) ================= */
 
