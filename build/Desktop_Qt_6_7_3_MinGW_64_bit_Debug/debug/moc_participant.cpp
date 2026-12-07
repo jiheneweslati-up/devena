@@ -299,7 +299,7 @@ constexpr auto qt_meta_stringdata_CLASSCvExtracteurENDCLASS = QtMocHelpers::stri
     "termine",
     "",
     "ResultatCv",
-    "r"
+    "resultat"
 );
 #else  // !QT_MOC_HAS_STRINGDATA
 #error "qtmochelpers.h not found or too old."

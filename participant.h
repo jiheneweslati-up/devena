@@ -1,4 +1,5 @@
 #pragma once
+
 #include <QAbstractTableModel>
 #include <QColor>
 #include <QDialog>
@@ -11,16 +12,19 @@
 #include <QSqlQuery>
 #include <QSqlQueryModel>
 
+class QChartView;
 class QComboBox;
 class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QNetworkAccessManager;
+class QPieSeries;
 class QPushButton;
 class QSortFilterProxyModel;
 class QTableView;
 class QUndoStack;
+class QVBoxLayout;
 
 QString makeStyle(bool dark);
 
@@ -37,13 +41,16 @@ struct Participant {
     QString pole() const;
 
     Participant() {}
-    Participant(QString id, QString nom, QString prenom, QString email = "", QStringList comp = {}, int age = 0, QString sexe = "")
-        : id(id), nom(nom), prenom(prenom), email(email), competences(comp), age(age), sexe(sexe) {}
+    Participant(QString id, QString nom, QString prenom, QString email = "",
+                QStringList comp = {}, int age = 0, QString sexe = "")
+        : id(id), nom(nom), prenom(prenom), email(email),
+        competences(comp), age(age), sexe(sexe) {}
 
     bool ajouter();
     bool supprimer(QString id);
     bool modifier();
 };
+
 class ChatbotDialog;
 
 class ParticipantModel : public QAbstractTableModel {
@@ -54,14 +61,14 @@ public:
     int rowCount(const QModelIndex& parent = {}) const override;
     int columnCount(const QModelIndex& parent = {}) const override;
     QVariant data(const QModelIndex& index, int role) const override;
-    QVariant headerData(int section, Qt::Orientation o, int role) const override;
+    QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
     const QList<Participant>& all() const { return m_data; }
     const Participant& at(int row) const { return m_data.at(row); }
     int rowOf(const QString& id) const;
     QString nextId();
-    void insertAt(int row, const Participant& p);
+    void insertAt(int row, const Participant& participant);
     void removeAt(int row);
-    void replace(int row, const Participant& p);
+    void replace(int row, const Participant& participant);
 signals:
     void changed();
 private:
@@ -71,79 +78,88 @@ private:
 
 class AddCmd : public QUndoCommand {
 public:
-    AddCmd(ParticipantModel* m, const Participant& p);
+    AddCmd(ParticipantModel* model, const Participant& participant);
     void redo() override;
     void undo() override;
 private:
-    ParticipantModel* m_m; Participant m_p; int m_row;
+    ParticipantModel* m_m;
+    Participant m_p;
+    int m_row;
 };
 
 class DeleteCmd : public QUndoCommand {
 public:
-    DeleteCmd(ParticipantModel* m, const Participant& p);
+    DeleteCmd(ParticipantModel* model, const Participant& participant);
     void redo() override;
     void undo() override;
 private:
-    ParticipantModel* m_m; Participant m_p; int m_row;
+    ParticipantModel* m_m;
+    Participant m_p;
+    int m_row;
 };
 
 class EditCmd : public QUndoCommand {
 public:
-    EditCmd(ParticipantModel* m, const Participant& oldP, const Participant& newP);
+    EditCmd(ParticipantModel* model, const Participant& oldParticipant,
+            const Participant& newParticipant);
     void redo() override;
     void undo() override;
 private:
-    ParticipantModel* m_m; Participant m_old, m_new;
+    ParticipantModel* m_m;
+    Participant m_old, m_new;
 };
 
 class CellDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
 protected:
-    void paintBase(QPainter* p, const QStyleOptionViewItem& o, const QModelIndex& i) const;
+    void paintBase(QPainter* painter, const QStyleOptionViewItem& option,
+                   const QModelIndex& index) const;
 };
 
 class BadgeDelegate : public CellDelegate {
 public:
     using CellDelegate::CellDelegate;
-    void paint(QPainter* p, const QStyleOptionViewItem& o, const QModelIndex& i) const override;
-    QSize sizeHint(const QStyleOptionViewItem& o, const QModelIndex& i) const override;
+    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override;
+    QSize sizeHint(const QStyleOptionViewItem& option,
+                   const QModelIndex& index) const override;
 };
 
 class ActionsDelegate : public CellDelegate {
     Q_OBJECT
 public:
     using CellDelegate::CellDelegate;
-    void paint(QPainter* p, const QStyleOptionViewItem& o, const QModelIndex& i) const override;
-    bool editorEvent(QEvent* e, QAbstractItemModel* m, const QStyleOptionViewItem& o, const QModelIndex& i) override;
+    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override;
+    bool editorEvent(QEvent* event, QAbstractItemModel* model,
+                     const QStyleOptionViewItem& option,
+                     const QModelIndex& index) override;
 signals:
     void viewClicked(const QString& id);
     void editClicked(const QString& id);
     void deleteClicked(const QString& id);
 private:
-    static QRect btn(const QRect& cell, int k);
+    static QRect btn(const QRect& cell, int index);
 };
 
 class ProfileDialog : public QDialog {
 public:
-    ProfileDialog(const Participant& p, QWidget* parent);
+    ProfileDialog(const Participant& participant, QWidget* parent);
 };
 
 class ParticipantFormDialog : public QDialog {
 public:
-    explicit ParticipantFormDialog(QWidget* parent, const Participant* p = nullptr);
+    explicit ParticipantFormDialog(QWidget* parent, const Participant* participant = nullptr);
     Participant result(const QString& id) const;
 private:
     void validate();
     void importerCv();
-
     QLineEdit *m_nom, *m_prenom, *m_email, *m_comp, *m_age;
     QComboBox* m_sexe;
     QLabel* m_err;
     QLabel* m_info;
     QPushButton* m_cvBtn;
-
-
 };
 
 struct ResultatCv {
@@ -159,7 +175,7 @@ public:
     void analyser(const QString& texteCv);
     static QString lireFichier(const QString& chemin, QString* erreur);
 signals:
-    void termine(const ResultatCv& r);
+    void termine(const ResultatCv& resultat);
 private:
     ResultatCv extractionLocale(const QString& texte) const;
     void appelIA(const QString& texte, const QString& cle);
@@ -168,7 +184,7 @@ private:
 
 class CvPreviewDialog : public QDialog {
 public:
-    CvPreviewDialog(const ResultatCv& r, QWidget* parent);
+    CvPreviewDialog(const ResultatCv& resultat, QWidget* parent);
     QStringList selection() const;
 private:
     QListWidget* m_list;
@@ -190,15 +206,25 @@ private slots:
 private:
     void applyTheme(bool dark);
     void loadSample();
-    QLabel* addKpi(QHBoxLayout* layout, const QString& title);
     QWidget* buildSidebar();
     QWidget* buildStatsChart();
-    ParticipantModel* m_model;
-    QSortFilterProxyModel* m_proxy;
-    QTableView* m_view;
-    QUndoStack* m_stack;
-    QLineEdit* m_search;
-    QPushButton* m_themeBtn;
-    QLabel *m_kTotal, *m_kIA, *m_kDev, *m_kDes;
+    void refreshSkillDetails();
+
+    ParticipantModel* m_model = nullptr;
+    QSortFilterProxyModel* m_proxy = nullptr;
+    QTableView* m_view = nullptr;
+    QUndoStack* m_stack = nullptr;
+    QLineEdit* m_search = nullptr;
+    QPushButton* m_themeBtn = nullptr;
+
+    // Widgets du nouveau dashboard de compétences.
+    QLabel *m_statsTotal = nullptr, *m_statsUnique = nullptr;
+    QLabel *m_statsWith = nullptr, *m_statsWithout = nullptr;
+    QVBoxLayout* m_topSkillsLayout = nullptr;
+    QChartView* m_poleChartView = nullptr;
+    QPieSeries* m_poleSeries = nullptr;
+    QComboBox* m_skillCombo = nullptr;
+    QLabel* m_skillDetails = nullptr;
+
     bool m_dark = false;
 };

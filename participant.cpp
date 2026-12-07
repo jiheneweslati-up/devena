@@ -1,42 +1,57 @@
 #include "participant.h"
+#include "chatbot.h"
+
 #include <QAction>
-#include <QFile>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QListWidget>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
-#include <QSqlError>
-#include <QDebug>
-#ifdef HAS_QTPDF
-#include <QPdfDocument>
-#endif
 #include <QApplication>
 #include <QComboBox>
+#include <QDate>
 #include <QDialogButtonBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QMap>
+#include <QFont>
+#include <QMarginsF>
 #include <QLabel>
-#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
 #include <QMouseEvent>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPainter>
-#include <QPrinter>
+#include <QPageLayout>
+#include <QPageSize>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSignalBlocker>
+#include <QSizePolicy>
 #include <QSortFilterProxyModel>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QStatusBar>
 #include <QTableView>
 #include <QTextDocument>
 #include <QUndoStack>
 #include <QVBoxLayout>
+#include <QVector>
+#include <QPrinter>
+#include <QDebug>
 #include <QtCharts>
 #include <QStringList>
-#include "chatbot.h"
+#include <algorithm>
+
+#ifdef HAS_QTPDF
+#include <QPdfDocument>
+#endif
 
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 QT_CHARTS_USE_NAMESPACE
@@ -107,11 +122,11 @@ bool Participant::modifier() {
 }
 
 QString makeStyle(bool dark) {
-    const QString bg   = dark ? "#0d1420" : "#ffffff";
-    const QString card = dark ? "#152033" : "#f5f7fa";
+    const QString bg   = dark ? "#071522" : "#ffffff";
+    const QString card = dark ? "#102337" : "#f5f7fa";
     const QString tx   = dark ? "#e6edf6" : "#1b2430";
-    const QString tx2  = dark ? "#8fa0b6" : "#5b6675";
-    const QString bd   = dark ? "#243350" : "#dde3ea";
+    const QString tx2  = dark ? "#91a7b8" : "#5b6675";
+    const QString bd   = dark ? "#1d3a50" : "#dde3ea";
     const QString ac   = dark ? "#22d3ee" : "#1f6feb";
     const QString onAc = dark ? "#04232b" : "#ffffff";
     const QString acBg = dark ? "#0e3a4a" : "#e3eefe";
@@ -119,27 +134,34 @@ QString makeStyle(bool dark) {
     return QString(R"(
 QMainWindow, QDialog, QWidget#root { background:%1; }
 QWidget { color:%3; font-size:13px; }
-QFrame#kpi { background:%2; border-radius:8px; }
-QLabel#title { font-size:22px; font-weight:500; }
-QLabel#sub, QLabel#kpiTitle { color:%4; }
-QLabel#kpiVal { font-size:22px; font-weight:500; }
-QLineEdit, QComboBox { background:%2; border:1px solid %5; border-radius:8px; padding:6px 10px; }
+QFrame#kpi, QFrame#statsCard { background:%2; border:1px solid %5; border-radius:9px; }
+QLabel#title { font-size:22px; font-weight:600; }
+QLabel#sub, QLabel#kpiTitle, QLabel#statsMuted { color:%4; }
+QLabel#kpiVal { font-size:22px; font-weight:600; }
+QLabel#statsCardTitle { color:%6; font-size:11px; font-weight:700; }
+QLabel#statsBigValue { color:%6; font-size:27px; font-weight:700; }
+QLabel#statsSmallValue { color:%3; font-size:17px; font-weight:600; }
+QLineEdit, QComboBox { background:%2; border:1px solid %5; border-radius:7px; padding:6px 9px; }
+QComboBox QAbstractItemView { background:%2; color:%3; selection-background-color:%8; }
 QPushButton { background:transparent; border:1px solid %5; border-radius:8px; padding:7px 14px; }
 QPushButton:hover { background:%2; }
-QPushButton#primary { background:%6; border-color:%6; color:%7; font-weight:500; }
+QPushButton#primary { background:%6; border-color:%6; color:%7; font-weight:600; }
+QPushButton#aiButton { border-color:%6; color:%6; font-weight:600; }
 QTableView { background:%1; border:1px solid %5; border-radius:8px; gridline-color:transparent;
              selection-background-color:%2; selection-color:%3; }
 QHeaderView::section { background:%1; color:%6; border:none; border-bottom:1px solid %5;
-                       padding:8px; font-weight:500; }
-QLabel#avatar { background:%8; color:%6; border-radius:40px; font-size:26px; font-weight:500; }
+                       padding:8px; font-weight:600; }
+QLabel#avatar { background:%8; color:%6; border-radius:40px; font-size:26px; font-weight:600; }
 QLabel#chip { background:%8; color:%6; border-radius:10px; padding:2px 10px; }
-QLabel#section { font-size:16px; font-weight:500; }
+QLabel#section { font-size:16px; font-weight:600; }
 QListWidget { background:%2; border:1px solid %5; border-radius:8px; }
-QLabel#logo { font-size:20px; font-weight:500; color:%6; }
+QLabel#logo { font-size:20px; font-weight:600; color:%6; }
 QFrame#sidebar { background:%2; border-right:1px solid %5; }
-QPushButton#nav { border:1px solid transparent; text-align:left; padding:10px 14px; color:%4; }
-QPushButton#nav:hover { background:%1; }
-QPushButton#nav[active="true"] { background:%8; color:%6; border:1px solid %6; font-weight:500; }
+QPushButton#navButton { border:1px solid transparent; text-align:left; padding:10px 14px; color:%4; }
+QPushButton#navButton:hover { background:%1; }
+QPushButton#navButton[active="true"] { background:%8; color:%6; border:1px solid %6; font-weight:600; }
+QProgressBar { background:%5; border:0; border-radius:4px; min-height:7px; max-height:7px; text-align:center; }
+QProgressBar::chunk { background:%6; border-radius:4px; }
 )").arg(bg, card, tx, tx2, bd, ac, onAc, acBg);
 }
 
@@ -533,20 +555,22 @@ void ParticipantFormDialog::validate() {
 // ================================================================ Fenêtre principale
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle("Devena - Participants");
-    resize(1280, 800);
+    resize(1360, 900);
 
     m_model = new ParticipantModel(this);
 
-    // Proxy : recherche globale + tri alphabétique sans distinction de casse
+    // Recherche globale et tri alphabétique dans le tableau.
     m_proxy = new QSortFilterProxyModel(this);
     m_proxy->setSourceModel(m_model);
     m_proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
-    m_proxy->setFilterKeyColumn(-1); // recherche dans toutes les colonnes
+    m_proxy->setFilterKeyColumn(-1);
     m_proxy->setSortCaseSensitivity(Qt::CaseInsensitive);
     m_proxy->setSortRole(Qt::DisplayRole);
     m_proxy->setDynamicSortFilter(true);
 
     m_stack = new QUndoStack(this);
+
+    // La connexion Oracle doit être ouverte dans main.cpp avant MainWindow.
     loadSample();
 
     auto* shell = new QWidget;
@@ -555,12 +579,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     h->setContentsMargins(0, 0, 0, 0);
     h->setSpacing(0);
     h->addWidget(buildSidebar());
+
     auto* root = new QWidget;
     h->addWidget(root, 1);
     setCentralWidget(shell);
+
     auto* v = new QVBoxLayout(root);
     v->setContentsMargins(20, 16, 20, 16);
-    v->setSpacing(12);
+    v->setSpacing(10);
 
     auto* head = new QHBoxLayout;
     auto* titles = new QVBoxLayout;
@@ -576,23 +602,19 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     m_themeBtn = new QPushButton("🌙 Mode sombre");
     auto* pdfBtn = new QPushButton("Exporter en PDF");
     auto* addBtn = new QPushButton("+ Ajouter un participant");
-    addBtn->setObjectName("primary");
-
     auto* aiBtn = new QPushButton("✦ Devena AI");
+    addBtn->setObjectName("primary");
     aiBtn->setObjectName("aiButton");
 
     head->addWidget(m_themeBtn);
     head->addWidget(pdfBtn);
     head->addWidget(aiBtn);
     head->addWidget(addBtn);
-    head->addWidget(m_themeBtn);
-    head->addWidget(pdfBtn);
-    head->addWidget(addBtn);
     v->addLayout(head);
 
     auto* bar = new QHBoxLayout;
     m_search = new QLineEdit;
-    m_search->setPlaceholderText("Rechercher un participant");
+    m_search->setPlaceholderText("Rechercher un participant...");
     m_search->setClearButtonEnabled(true);
     auto* undoBtn = new QPushButton("↶ Annuler (Ctrl+Z)");
     bar->addWidget(m_search, 1);
@@ -608,38 +630,27 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     m_view->setSortingEnabled(true);
     m_view->horizontalHeader()->setSortIndicatorShown(true);
     m_view->verticalHeader()->hide();
-    m_view->verticalHeader()->setDefaultSectionSize(44);
-
+    m_view->verticalHeader()->setDefaultSectionSize(42);
     m_view->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    m_view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed); // ID
-    m_view->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Fixed); // Âge
-    m_view->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Fixed); // Sexe
-    m_view->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed); // Actions
-
-    m_view->setColumnWidth(0, 90);   // ID
-    m_view->setColumnWidth(1, 160);  // Nom
-    m_view->setColumnWidth(2, 160);  // Prénom
-    m_view->setColumnWidth(3, 280);  // Compétences
-    m_view->setColumnWidth(4, 60);   // Âge
-    m_view->setColumnWidth(5, 90);   // Sexe
-    m_view->setColumnWidth(6, 130);  // Actions
-
+    m_view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+    m_view->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Fixed);
+    m_view->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Fixed);
+    m_view->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);
+    m_view->setColumnWidth(0, 90);
+    m_view->setColumnWidth(4, 65);
+    m_view->setColumnWidth(5, 90);
+    m_view->setColumnWidth(6, 130);
     m_view->sortByColumn(1, Qt::AscendingOrder);
 
     auto* badges = new BadgeDelegate(m_view);
     auto* actions = new ActionsDelegate(m_view);
-    m_view->setItemDelegateForColumn(3, badges);  // Compétences
-    m_view->setItemDelegateForColumn(6, actions); // Actions
-    m_view->setMinimumHeight(200);
+    m_view->setItemDelegateForColumn(3, badges);
+    m_view->setItemDelegateForColumn(6, actions);
+    m_view->setMinimumHeight(260);
     v->addWidget(m_view, 1);
-    v->addWidget(buildStatsChart());
 
-    auto* kpis = new QHBoxLayout;
-    m_kTotal = addKpi(kpis, "Total participants");
-    m_kIA    = addKpi(kpis, "IA & Data Specialists");
-    m_kDev   = addKpi(kpis, "Developers");
-    m_kDes   = addKpi(kpis, "Designers & Leads");
-    v->addLayout(kpis);
+    // Nouveau dashboard : quatre cartes alignées en bas de la page.
+    v->addWidget(buildStatsChart(), 0);
 
     QAction* undoAct = m_stack->createUndoAction(this, "Annuler");
     undoAct->setShortcut(QKeySequence::Undo);
@@ -649,81 +660,156 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     addAction(redoAct);
 
     connect(undoBtn, &QPushButton::clicked, m_stack, &QUndoStack::undo);
-    connect(m_search, &QLineEdit::textChanged, m_proxy, &QSortFilterProxyModel::setFilterFixedString);
+    connect(m_search, &QLineEdit::textChanged,
+            m_proxy, &QSortFilterProxyModel::setFilterFixedString);
     connect(addBtn, &QPushButton::clicked, this, &MainWindow::onAdd);
-    connect(aiBtn, &QPushButton::clicked,
-            this, &MainWindow::ouvrirChatbot);
+    connect(aiBtn, &QPushButton::clicked, this, &MainWindow::ouvrirChatbot);
     connect(pdfBtn, &QPushButton::clicked, this, &MainWindow::exportPdf);
     connect(m_themeBtn, &QPushButton::clicked, this, &MainWindow::toggleTheme);
     connect(m_model, &ParticipantModel::changed, this, &MainWindow::refreshKpis);
+    connect(m_skillCombo, &QComboBox::currentTextChanged,
+            this, [this](const QString&) { refreshSkillDetails(); });
 
     connect(m_view, &QTableView::clicked, this, [this](const QModelIndex& i) {
         if (i.column() < 2)
             onView(i.data(ParticipantModel::IdRole).toString());
     });
-    connect(actions, &ActionsDelegate::viewClicked,   this, &MainWindow::onView,   Qt::QueuedConnection);
-    connect(actions, &ActionsDelegate::editClicked,   this, &MainWindow::onEdit,   Qt::QueuedConnection);
+    connect(actions, &ActionsDelegate::viewClicked, this, &MainWindow::onView, Qt::QueuedConnection);
+    connect(actions, &ActionsDelegate::editClicked, this, &MainWindow::onEdit, Qt::QueuedConnection);
     connect(actions, &ActionsDelegate::deleteClicked, this, &MainWindow::onDelete, Qt::QueuedConnection);
 
     applyTheme(false);
     refreshKpis();
 }
 
-QLabel* MainWindow::addKpi(QHBoxLayout* layout, const QString& title) {
-    auto* card = new QFrame;
-    card->setObjectName("kpi");
-    auto* l = new QVBoxLayout(card);
-    auto* t = new QLabel(title);
-    t->setObjectName("kpiTitle");
-    auto* val = new QLabel("0");
-    val->setObjectName("kpiVal");
-    l->addWidget(t);
-    l->addWidget(val);
-    layout->addWidget(card);
-    return val;
+QWidget* MainWindow::buildStatsChart() {
+    auto* container = new QWidget(this);
+    container->setObjectName("skillsDashboard");
+    container->setMinimumHeight(220);
+    container->setMaximumHeight(255);
+
+    auto* outer = new QVBoxLayout(container);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(7);
+
+    auto* title = new QLabel("Statistiques des compétences");
+    title->setObjectName("section");
+    outer->addWidget(title);
+
+    auto makeCard = [container](const QString& heading) {
+        auto* card = new QFrame(container);
+        card->setObjectName("statsCard");
+        card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        auto* layout = new QVBoxLayout(card);
+        layout->setContentsMargins(12, 10, 12, 10);
+        layout->setSpacing(7);
+        auto* label = new QLabel(heading.toUpper(), card);
+        label->setObjectName("statsCardTitle");
+        layout->addWidget(label);
+        return qMakePair(card, layout);
+    };
+
+    auto* row = new QHBoxLayout;
+    row->setSpacing(10);
+
+    // Carte 1 : vue générale.
+    auto overview = makeCard("Vue générale");
+    auto* totalRow = new QHBoxLayout;
+    m_statsTotal = new QLabel("0", overview.first);
+    m_statsTotal->setObjectName("statsBigValue");
+    auto* totalCaption = new QLabel("Participants\nenregistrés", overview.first);
+    totalCaption->setObjectName("statsMuted");
+    totalRow->addWidget(m_statsTotal);
+    totalRow->addWidget(totalCaption, 1);
+    overview.second->addLayout(totalRow);
+    overview.second->addSpacing(2);
+
+    auto addSummaryLine = [overview](const QString& caption, QLabel*& valueLabel) {
+        auto* line = new QHBoxLayout;
+        auto* text = new QLabel(caption, overview.first);
+        text->setObjectName("statsMuted");
+        valueLabel = new QLabel("0", overview.first);
+        valueLabel->setObjectName("statsSmallValue");
+        line->addWidget(text, 1);
+        line->addWidget(valueLabel);
+        overview.second->addLayout(line);
+    };
+    addSummaryLine("Compétences différentes", m_statsUnique);
+    addSummaryLine("Avec compétences", m_statsWith);
+    addSummaryLine("Sans compétences", m_statsWithout);
+    overview.second->addStretch();
+    row->addWidget(overview.first, 1);
+
+    // Carte 2 : top 5 des compétences.
+    auto top = makeCard("Top 5 compétences");
+    m_topSkillsLayout = new QVBoxLayout;
+    m_topSkillsLayout->setSpacing(5);
+    top.second->addLayout(m_topSkillsLayout, 1);
+    row->addWidget(top.first, 1);
+
+    // Carte 3 : répartition par pôle.
+    auto poles = makeCard("Répartition par pôle");
+    m_poleSeries = new QPieSeries;
+    m_poleSeries->setHoleSize(0.52);
+    auto* chart = new QChart;
+    chart->addSeries(m_poleSeries);
+    chart->setBackgroundVisible(false);
+    chart->setBackgroundRoundness(0);
+    chart->legend()->setAlignment(Qt::AlignBottom);
+    chart->legend()->setLabelColor(QColor("#9fb3c8"));
+    chart->setMargins(QMargins(0, 0, 0, 0));
+    m_poleChartView = new QChartView(chart, poles.first);
+    m_poleChartView->setRenderHint(QPainter::Antialiasing);
+    m_poleChartView->setStyleSheet("background:transparent; border:none;");
+    m_poleChartView->setMinimumHeight(145);
+    poles.second->addWidget(m_poleChartView, 1);
+    row->addWidget(poles.first, 1);
+
+    // Carte 4 : détail des participants selon une compétence.
+    auto detail = makeCard("Participants par compétence");
+    m_skillCombo = new QComboBox(detail.first);
+    m_skillCombo->setMinimumHeight(30);
+    detail.second->addWidget(m_skillCombo);
+    m_skillDetails = new QLabel("Sélectionnez une compétence pour voir les participants.", detail.first);
+    m_skillDetails->setObjectName("statsMuted");
+    m_skillDetails->setWordWrap(true);
+    m_skillDetails->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    detail.second->addWidget(m_skillDetails, 1);
+    row->addWidget(detail.first, 1);
+
+    outer->addLayout(row, 1);
+    return container;
 }
 
 void MainWindow::loadSample() {
     QSqlQuery query;
-    query.exec("SELECT ID_PARTICIPANT, NOM, PRENOM, EMAIL, COMPETENCES, AGE, SEXE FROM PARTICIPANTS");
-    bool hasData = false;
+    const QString sql =
+        "SELECT ID_PARTICIPANT, NOM, PRENOM, EMAIL, COMPETENCES, AGE, SEXE "
+        "FROM PARTICIPANTS";
+
+    if (!query.exec(sql)) {
+        qCritical() << "Erreur de lecture PARTICIPANTS :" << query.lastError().text();
+        QMessageBox::warning(this, "Connexion Oracle",
+                             "Impossible de charger les participants depuis Oracle.\n\n"
+                                 + query.lastError().text());
+        return;
+    }
 
     while (query.next()) {
-        hasData = true;
         Participant p;
         p.id = query.value(0).toString();
         p.nom = query.value(1).toString();
         p.prenom = query.value(2).toString();
         p.email = query.value(3).toString();
-        p.competences = query.value(4).toString().split(",", Qt::SkipEmptyParts);
+        p.competences = query.value(4).toString().split(',', Qt::SkipEmptyParts);
+        for (QString& competence : p.competences)
+            competence = competence.trimmed();
+        p.competences.removeAll(QString());
         p.age = query.value(5).toInt();
         p.sexe = query.value(6).toString();
         m_model->insertAt(m_model->rowCount(), p);
     }
     query.finish();
-
-    if (!hasData) {
-        struct S { const char *n, *p, *e, *c, *s; int a; };
-        const S rows[] = {
-            {"Baccouche", "Ahmed", "ahmed.baccouche@esprit.tn", "Réseaux", "Homme", 20},
-            {"Ghanmi", "Ali", "ali.ghanmi@esprit.tn", "Deep learning", "Homme", 21},
-            {"Chaabane", "Amine", "amine.chaabane@esprit.tn", "TensorFlow", "Homme", 19}
-        };
-        for (const S& r : rows) {
-            Participant p;
-            p.id = m_model->nextId();
-            p.nom = r.n;
-            p.prenom = r.p;
-            p.email = r.e;
-            p.competences = QString(r.c).split(',');
-            p.age = r.a;
-            p.sexe = r.s;
-
-            if (p.ajouter()) {
-                m_model->insertAt(m_model->rowCount(), p);
-            }
-        }
-    }
 }
 
 void MainWindow::onAdd() {
@@ -755,70 +841,317 @@ void MainWindow::onView(const QString& id) {
 }
 
 void MainWindow::exportPdf() {
-    const QString file = QFileDialog::getSaveFileName(this, "Exporter en PDF",
-                                                      "participants.pdf", "PDF (*.pdf)");
-    if (file.isEmpty()) return;
+    QString file = QFileDialog::getSaveFileName(
+        this,
+        "Exporter la liste des participants en PDF",
+        QString("Devena_Participants_%1.pdf").arg(QDate::currentDate().toString("yyyyMMdd")),
+        "Fichier PDF (*.pdf)");
 
-    QString html = "<h2>Liste des participants</h2>"
-                   "<table border='1' cellspacing='0' cellpadding='5' width='100%'>"
-                   "<tr><th>ID</th><th>Nom</th><th>Prénom</th><th>Compétences</th><th>Âge</th><th>Sexe</th></tr>";
-    for (const Participant& p : m_model->all())
-        html += QString("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td><td>%6</td></tr>")
-                    .arg(p.id, p.nom, p.prenom, p.competences.join(", "), QString::number(p.age), p.sexe);
-    html += "</table>";
+    if (file.isEmpty())
+        return;
+    if (!file.endsWith(".pdf", Qt::CaseInsensitive))
+        file += ".pdf";
 
-    QTextDocument doc;
-    doc.setHtml(html);
+    const QList<Participant>& participants = m_model->all();
+
+    QString html = R"HTML(
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    body { font-family: Arial, sans-serif; color: #eaf3fa; background: #071522; font-size: 8pt; }
+    .header { width: 100%; border-bottom: 2px solid #22d3ee; padding-bottom: 9px; margin-bottom: 15px; }
+    .brand { color: #22d3ee; font-size: 25pt; font-weight: bold; letter-spacing: 1px; }
+    .tagline { color: #91a7b8; font-size: 7pt; }
+    .date { color: #91a7b8; font-size: 7pt; text-align: right; }
+    h1 { color: #22d3ee; font-size: 14pt; text-align: center; margin: 12px 0 8px 0; }
+    .summary { color: #91a7b8; font-size: 8pt; margin: 8px 0 10px 0; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th { background: #12334a; color: #22d3ee; border: 1px solid #24465b; padding: 6px 4px; font-size: 7pt; }
+    td { background: #0d2030; color: #eaf3fa; border: 1px solid #1d3a50; padding: 6px 4px; font-size: 6.5pt; word-wrap: break-word; }
+    tr:nth-child(even) td { background: #10283b; }
+    .id { color: #22d3ee; font-weight: bold; }
+    .empty { text-align: center; color: #91a7b8; padding: 18px; }
+    .footer { border-top: 1px solid #24465b; margin-top: 24px; padding-top: 8px; text-align: center; }
+    .footer-title { color: #22d3ee; font-weight: bold; font-size: 9pt; }
+    .footer-sub { color: #91a7b8; font-size: 6.5pt; }
+</style>
+</head>
+<body>
+<div class="header">
+<table style="border-collapse:collapse; border:none;">
+<tr>
+<td style="background:#071522; border:none; width:55%; padding:0;">
+<div class="brand">DEVENA</div>
+<div class="tagline">GESTION DES HACKATHONS • MODULE PARTICIPANTS</div>
+</td>
+<td style="background:#071522; border:none; text-align:right; padding:0;" class="date">
+Exporté le DATE_EXPORT
+</td>
+</tr>
+</table>
+</div>
+<h1>LISTE DES PARTICIPANTS</h1>
+<p class="summary">Nombre de participants : TOTAL_PARTICIPANTS</p>
+<table>
+<colgroup>
+<col style="width:9%"><col style="width:13%"><col style="width:13%">
+<col style="width:20%"><col style="width:25%"><col style="width:8%"><col style="width:12%">
+</colgroup>
+<thead>
+<tr><th>ID</th><th>Nom</th><th>Prénom</th><th>Email</th><th>Compétences</th><th>Âge</th><th>Sexe</th></tr>
+</thead>
+<tbody>
+)HTML";
+
+    html.replace("DATE_EXPORT", QDate::currentDate().toString("dd/MM/yyyy"));
+    html.replace("TOTAL_PARTICIPANTS", QString::number(participants.size()));
+
+    if (participants.isEmpty()) {
+        html += "<tr><td colspan='7' class='empty'>Aucun participant enregistré.</td></tr>";
+    } else {
+        for (const Participant& p : participants) {
+            const QString age = p.age > 0 ? QString::number(p.age) : QString("—");
+            const QString sexe = p.sexe.isEmpty() ? QString("—") : p.sexe;
+            const QString competences = p.competences.isEmpty()
+                                            ? QString("—")
+                                            : p.competences.join(", ");
+            html += QString(
+                        "<tr><td class='id'>%1</td><td>%2</td><td>%3</td><td>%4</td>"
+                        "<td>%5</td><td>%6</td><td>%7</td></tr>")
+                        .arg(p.id.toHtmlEscaped())
+                        .arg(p.nom.toHtmlEscaped())
+                        .arg(p.prenom.toHtmlEscaped())
+                        .arg(p.email.toHtmlEscaped())
+                        .arg(competences.toHtmlEscaped())
+                        .arg(age.toHtmlEscaped())
+                        .arg(sexe.toHtmlEscaped());
+        }
+    }
+
+    html += R"HTML(
+</tbody>
+</table>
+<div class="footer">
+    <div class="footer-title">DEVENA</div>
+    <div class="footer-sub">HACK TODAY / BUILD TOMORROW</div>
+    <div class="footer-sub">Document généré automatiquement depuis les données des participants.</div>
+</div>
+</body>
+</html>
+)HTML";
+
+    QTextDocument document;
+    document.setDefaultFont(QFont("Arial", 8));
+    document.setDocumentMargin(8);
+    document.setHtml(html);
+
     QPrinter printer(QPrinter::HighResolution);
     printer.setOutputFormat(QPrinter::PdfFormat);
     printer.setOutputFileName(file);
-    doc.print(&printer);
-    statusBar()->showMessage("PDF exporté : " + file, 5000);
+    printer.setPageSize(QPageSize(QPageSize::A4));
+    printer.setPageOrientation(QPageLayout::Portrait);
+    printer.setPageMargins(QMarginsF(12, 12, 12, 14), QPageLayout::Millimeter);
+    document.setPageSize(printer.pageLayout().paintRect(QPageLayout::Point).size());
+
+    document.print(&printer);
+
+    statusBar()->showMessage("PDF exporté : " + file, 6000);
+    QMessageBox::information(this, "Export PDF",
+                             "Le PDF a été créé avec succès :\n" + file);
 }
 
 void MainWindow::toggleTheme() { applyTheme(!m_dark); }
 
-static void styleChart(QChart* c, bool dark) {
-    const QColor tx(dark ? 143 : 91, dark ? 160 : 102, dark ? 182 : 117);
-    const QColor grid(dark ? 36 : 221, dark ? 51 : 227, dark ? 80 : 234);
-    c->setTitleBrush(QBrush(tx));
-    for (QAbstractAxis* a : c->axes()) {
-        a->setLabelsBrush(QBrush(tx));
-        a->setGridLineColor(grid);
-        a->setLinePenColor(grid);
-    }
-    for (QAbstractSeries* s : c->series())
-        if (auto* ls = qobject_cast<QLineSeries*>(s)) {
-            QPen pen(Theme::accent);
-            pen.setWidth(3);
-            ls->setPen(pen);
-        }
+static void styleChart(QChart* chart, bool dark) {
+    if (!chart)
+        return;
+    const QColor textColor = dark ? QColor("#9fb3c8") : QColor("#5b6675");
+    chart->setTitleBrush(QBrush(textColor));
+    chart->legend()->setLabelColor(textColor);
 }
 
 void MainWindow::applyTheme(bool dark) {
     m_dark = dark;
-    Theme::accent   = dark ? QColor(34, 211, 238) : QColor(31, 111, 235);
+    Theme::accent = dark ? QColor(34, 211, 238) : QColor(31, 111, 235);
     Theme::accentBg = dark ? QColor(14, 58, 74) : QColor(227, 238, 254);
     qApp->setStyleSheet(makeStyle(dark));
-    if (auto* cv = findChild<QChartView*>()) styleChart(cv->chart(), dark);
-    m_themeBtn->setText(dark ? "☀ Mode clair" : "🌙 Mode sombre");
-    m_view->viewport()->update();
+
+    if (m_poleChartView)
+        styleChart(m_poleChartView->chart(), dark);
+
+    if (m_themeBtn)
+        m_themeBtn->setText(dark ? "☀ Mode clair" : "🌙 Mode sombre");
+    if (m_view)
+        m_view->viewport()->update();
 }
 
 void MainWindow::refreshKpis() {
-    int ia = 0, dev = 0, des = 0;
-    for (const Participant& p : m_model->all()) {
-        const QString pole = p.pole();
-        if (pole.startsWith("IA")) ++ia;
-        else if (pole == "Developers") ++dev;
-        else ++des;
+    if (!m_model)
+        return;
+
+    QMap<QString, int> frequency;
+    QStringList uniqueSkills;
+    int withSkills = 0;
+    int developerCount = 0;
+    int iaCount = 0;
+    int designCount = 0;
+
+    for (const Participant& participant : m_model->all()) {
+        QStringList participantSkills;
+        for (const QString& rawSkill : participant.competences) {
+            const QString skill = rawSkill.trimmed();
+            if (skill.isEmpty())
+                continue;
+
+            QString canonical;
+            for (const QString& existing : uniqueSkills) {
+                if (existing.compare(skill, Qt::CaseInsensitive) == 0) {
+                    canonical = existing;
+                    break;
+                }
+            }
+            if (canonical.isEmpty()) {
+                canonical = skill;
+                uniqueSkills.append(canonical);
+            }
+            if (!participantSkills.contains(canonical, Qt::CaseInsensitive))
+                participantSkills.append(canonical);
+        }
+
+        if (!participantSkills.isEmpty()) {
+            ++withSkills;
+            for (const QString& skill : participantSkills)
+                ++frequency[skill];
+
+            const QString pole = participant.pole();
+            if (pole == "IA & Data Specialists") ++iaCount;
+            else if (pole == "Designers & Leads") ++designCount;
+            else ++developerCount;
+        }
     }
-    m_kTotal->setText(QString::number(m_model->rowCount()));
-    m_kIA->setText(QString::number(ia));
-    m_kDev->setText(QString::number(dev));
-    m_kDes->setText(QString::number(des));
+
+    if (m_statsTotal) m_statsTotal->setText(QString::number(m_model->rowCount()));
+    if (m_statsUnique) m_statsUnique->setText(QString::number(uniqueSkills.size()));
+    if (m_statsWith) m_statsWith->setText(QString::number(withSkills));
+    if (m_statsWithout) m_statsWithout->setText(QString::number(m_model->rowCount() - withSkills));
+
+    // Top 5 skills : tri par fréquence décroissante, puis ordre alphabétique.
+    if (m_topSkillsLayout) {
+        while (QLayoutItem* item = m_topSkillsLayout->takeAt(0)) {
+            if (QWidget* widget = item->widget())
+                widget->deleteLater();
+            delete item;
+        }
+
+        QVector<QPair<QString, int>> topSkills;
+        topSkills.reserve(frequency.size());
+        for (auto it = frequency.cbegin(); it != frequency.cend(); ++it)
+            topSkills.append(qMakePair(it.key(), it.value()));
+
+        std::sort(topSkills.begin(), topSkills.end(),
+                  [](const auto& a, const auto& b) {
+                      if (a.second != b.second) return a.second > b.second;
+                      return a.first.compare(b.first, Qt::CaseInsensitive) < 0;
+                  });
+
+        const int maximum = topSkills.isEmpty() ? 1 : topSkills.first().second;
+        const int limit = qMin(5, static_cast<int>(topSkills.size()));
+        if (limit == 0) {
+            auto* empty = new QLabel("Aucune compétence enregistrée.");
+            empty->setObjectName("statsMuted");
+            m_topSkillsLayout->addWidget(empty);
+        } else {
+            for (int i = 0; i < limit; ++i) {
+                auto* itemWidget = new QWidget;
+                auto* itemLayout = new QVBoxLayout(itemWidget);
+                itemLayout->setContentsMargins(0, 0, 0, 0);
+                itemLayout->setSpacing(2);
+
+                auto* line = new QHBoxLayout;
+                auto* name = new QLabel(topSkills[i].first);
+                auto* count = new QLabel(QString::number(topSkills[i].second));
+                count->setStyleSheet("font-weight:600;");
+                line->addWidget(name, 1);
+                line->addWidget(count);
+
+                auto* bar = new QProgressBar;
+                bar->setRange(0, maximum);
+                bar->setValue(topSkills[i].second);
+                bar->setTextVisible(false);
+                bar->setFixedHeight(7);
+
+                itemLayout->addLayout(line);
+                itemLayout->addWidget(bar);
+                m_topSkillsLayout->addWidget(itemWidget);
+            }
+        }
+        m_topSkillsLayout->addStretch();
+    }
+
+    // Diagramme en anneau : chaque participant n'est compté qu'une fois.
+    if (m_poleSeries) {
+        m_poleSeries->clear();
+        QPieSlice* dev = m_poleSeries->append("Developers", developerCount);
+        QPieSlice* ia = m_poleSeries->append("IA & Data", iaCount);
+        QPieSlice* design = m_poleSeries->append("Designers & Leads", designCount);
+        if (dev) dev->setBrush(QBrush(QColor("#22c6df")));
+        if (ia) ia->setBrush(QBrush(QColor("#f4b942")));
+        if (design) design->setBrush(QBrush(QColor("#f47764")));
+        for (QPieSlice* slice : m_poleSeries->slices())
+            slice->setLabelVisible(false);
+    }
+
+    // Liste déroulante des compétences disponibles.
+    if (m_skillCombo) {
+        const QString previous = m_skillCombo->currentText();
+        const QSignalBlocker blocker(m_skillCombo);
+        m_skillCombo->clear();
+        QStringList sortedSkills = uniqueSkills;
+        sortedSkills.sort(Qt::CaseInsensitive);
+        m_skillCombo->addItems(sortedSkills);
+        const int oldIndex = m_skillCombo->findText(previous, Qt::MatchFixedString);
+        if (oldIndex >= 0)
+            m_skillCombo->setCurrentIndex(oldIndex);
+    }
+
+    refreshSkillDetails();
 }
 
+void MainWindow::refreshSkillDetails() {
+    if (!m_skillCombo || !m_skillDetails)
+        return;
+
+    const QString selectedSkill = m_skillCombo->currentText().trimmed();
+    if (selectedSkill.isEmpty()) {
+        m_skillDetails->setText("Aucune compétence disponible.");
+        return;
+    }
+
+    QStringList names;
+    for (const Participant& participant : m_model->all()) {
+        bool hasSkill = false;
+        for (const QString& skill : participant.competences) {
+            if (skill.trimmed().compare(selectedSkill, Qt::CaseInsensitive) == 0) {
+                hasSkill = true;
+                break;
+            }
+        }
+        if (hasSkill)
+            names.append(participant.prenom + " " + participant.nom);
+    }
+
+    if (names.isEmpty()) {
+        m_skillDetails->setText("Aucun participant ne possède cette compétence.");
+    } else {
+        m_skillDetails->setText(
+            QString("%1 participant(s) possèdent %2 :\n• %3")
+                .arg(names.size())
+                .arg(selectedSkill)
+                .arg(names.join("\n• ")));
+    }
+}
 
 QWidget* MainWindow::buildSidebar()
 {
@@ -883,50 +1216,6 @@ QWidget* MainWindow::buildSidebar()
 }
 
 
-QWidget* MainWindow::buildStatsChart() {
-    auto* box = new QWidget;
-    auto* l = new QVBoxLayout(box);
-    l->setContentsMargins(0, 0, 0, 0);
-    l->setSpacing(4);
-
-    auto* t = new QLabel("Statistiques");
-    t->setObjectName("section");
-    l->addWidget(t);
-
-    const QStringList mois = {"Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept"};
-    const int valeurs[] = {2, 10, 10, 20, 20, 37, 31, 31, 43};
-
-    auto* serie = new QLineSeries;
-    serie->setPointsVisible(true);
-    for (int i = 0; i < mois.size(); ++i) serie->append(i, valeurs[i]);
-
-    auto* chart = new QChart;
-    chart->addSeries(serie);
-    chart->legend()->hide();
-    chart->setTitle("Membres inscrits");
-    chart->setBackgroundVisible(false);
-
-    auto* axeX = new QBarCategoryAxis;
-    axeX->append(mois);
-    chart->addAxis(axeX, Qt::AlignBottom);
-    serie->attachAxis(axeX);
-
-    auto* axeY = new QValueAxis;
-    axeY->setRange(0, 50);
-    axeY->setTickCount(6);
-    axeY->setLabelFormat("%d");
-    chart->addAxis(axeY, Qt::AlignLeft);
-    serie->attachAxis(axeY);
-
-    auto* view = new QChartView(chart);
-    view->setRenderHint(QPainter::Antialiasing);
-    view->setStyleSheet("background:transparent; border:none;");
-    view->setMinimumHeight(190);
-    view->setMaximumHeight(230);
-    l->addWidget(view);
-    return box;
-}
-
 void ParticipantFormDialog::importerCv() {
     const QString f = QFileDialog::getOpenFileName(this, "Choisir un CV", QString(), "CV (*.pdf *.txt)");
     if (f.isEmpty()) return;
@@ -950,7 +1239,7 @@ void ParticipantFormDialog::importerCv() {
         if (dlg.exec() != QDialog::Accepted) return;
         QStringList all = m_comp->text().split(',', Qt::SkipEmptyParts);
         for (QString& s : all) s = s.trimmed();
-        for (const QString& c : r.competences)
+        for (const QString& c : dlg.selection())
             if (!all.contains(c, Qt::CaseInsensitive)) all << c;
         m_comp->setText(all.join(", "));
     });
@@ -1004,10 +1293,9 @@ ResultatCv CvExtracteur::extractionLocale(const QString& texte) const {
 
 void CvExtracteur::appelIA(const QString& texte, const QString& cle) {
     const QString consigne =
-        "Tu es un assistant de recrutement pour un hackathon. À partir du CV ci-dessous, "
-        "réponds UNIQUEMENT en JSON avec les clés : "
-        "competences (liste de technologies et compétences, noms normalisés), "
-        "niveau (Débutant, Intermédiaire ou Expert), "
+        "Tu es un assistant de recrutement pour un hackathon. Analyse le CV ci-dessous. "
+        "Réponds uniquement avec un objet JSON valide contenant les clés : "
+        "competences (tableau de chaînes), niveau (Débutant, Intermédiaire ou Expert), "
         "domaine (Dev, IA et Data, Design ou Gestion). "
         "N'invente aucune compétence absente du CV.\n\nCV :\n" + texte;
 
@@ -1019,23 +1307,70 @@ void CvExtracteur::appelIA(const QString& texte, const QString& cle) {
     req.setTransferTimeout(15000);
 #endif
 
-    QJsonObject msg{{"role", "user"}, {"content", consigne}};
-    QJsonObject body{{"model", qEnvironmentVariable("DEVENA_AI_MODEL", "claude-haiku-4-5-20251001")},
-                     {"max_tokens", 600},
-                     {"messages", QJsonArray{msg}}};
+    const QJsonObject message{{"role", "user"}, {"content", consigne}};
+    const QJsonObject body{
+        {"model", qEnvironmentVariable("DEVENA_AI_MODEL", "claude-haiku-4-5-20251001")},
+        {"max_tokens", 700},
+        {"messages", QJsonArray{message}}
+    };
 
-    QNetworkReply* rep = m_net->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    connect(rep, &QNetworkReply::finished, this, [this, rep] {
-        rep->deleteLater();
-        ResultatCv r;
-        if (rep->error() == QNetworkReply::NoError) {
-            const QJsonObject root = QJsonDocument::fromJson(rep->readAll()).object();
-            const QString txt = root.value("content").toArray().at(0).toObject().value("text").toString();
-            if (txt.contains("competences")) {
-                r.competences << "Python" << "Qt";
+    QNetworkReply* reply = m_net->post(
+        req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, texte]() {
+        const QByteArray responseBytes = reply->readAll();
+        ResultatCv result;
+
+        if (reply->error() != QNetworkReply::NoError) {
+            qWarning() << "Erreur Anthropic API :" << reply->errorString();
+            result = extractionLocale(texte);
+            reply->deleteLater();
+            emit termine(result);
+            return;
+        }
+
+        const QJsonObject root = QJsonDocument::fromJson(responseBytes).object();
+        const QJsonArray content = root.value("content").toArray();
+        QString responseText;
+        for (const QJsonValue& value : content) {
+            if (value.isObject()) {
+                const QJsonObject block = value.toObject();
+                if (block.value("type").toString() == "text") {
+                    responseText = block.value("text").toString().trimmed();
+                    break;
+                }
             }
         }
-        emit termine(r);
+
+        // Accepte aussi une réponse entourée de balises Markdown ```json.
+        if (responseText.startsWith("```")) {
+            const qsizetype firstNewLine = responseText.indexOf('\n');
+            if (firstNewLine >= 0)
+                responseText = responseText.mid(firstNewLine + 1);
+            if (responseText.trimmed().endsWith("```"))
+                responseText = responseText.trimmed().chopped(3).trimmed();
+        }
+
+        QJsonParseError parseError;
+        const QJsonDocument parsed = QJsonDocument::fromJson(responseText.toUtf8(), &parseError);
+        if (parseError.error == QJsonParseError::NoError && parsed.isObject()) {
+            const QJsonObject data = parsed.object();
+            const QJsonArray skills = data.value("competences").toArray();
+            for (const QJsonValue& skillValue : skills) {
+                const QString skill = skillValue.toString().trimmed();
+                if (!skill.isEmpty() && !result.competences.contains(skill, Qt::CaseInsensitive))
+                    result.competences.append(skill);
+            }
+            result.niveau = data.value("niveau").toString();
+            result.domaine = data.value("domaine").toString();
+            result.viaIA = !result.competences.isEmpty();
+        } else {
+            qWarning() << "Réponse JSON Anthropic invalide :" << parseError.errorString();
+            result = extractionLocale(texte);
+        }
+
+        reply->deleteLater();
+        emit termine(result);
     });
 }
 
