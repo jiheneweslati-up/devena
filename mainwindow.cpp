@@ -391,8 +391,24 @@ void MainWindow::update_label()
         if (!uid.isEmpty())
         {
             qDebug() << "UID RFID :" << uid;
+            rfidLabel->setText("Carte RFID : " + uid);
         }
     }
+}
+// Envoyer l'ID de l'equipe vers Arduino pour l'enregistrer sur la carte RFID
+void MainWindow::envoyerIdEquipeCarte(int idEquipe)
+{
+    if (!A.isConnected())
+    {
+        afficherNotification("Arduino non connecte", false);
+        return;
+    }
+
+    QByteArray commande = "SET:" + QByteArray::number(idEquipe) + "\n";
+
+    A.write_to_arduino(commande);
+
+    afficherNotification("Approchez la carte RFID pour enregistrer l'equipe");
 }
 /* =====================================================
    INTERFACE
@@ -532,8 +548,17 @@ void MainWindow::creerInterface()
         "padding:5px;"
         );
 
-    v->addWidget(arduinoStatus);
+    // v->addWidget(arduinoStatus);
 
+    // Affichage du dernier UID RFID lu
+    rfidLabel = new QLabel("Carte RFID : En attente");
+    rfidLabel->setStyleSheet(
+        "color:#18D9EF;"
+        "font-size:13px;"
+        "padding:5px;"
+        );
+
+   // v->addWidget(rfidLabel);
     /* ================= ACTIONS (Boutons 3la l'imin) ================= */
 
     QHBoxLayout *actions = new QHBoxLayout;
@@ -1490,7 +1515,7 @@ void MainWindow::modifierEquipe(int index)
     }
 
 
-    // Préparation de l'objet Equipe
+    // Préparation de l'objet Equipe (seul le nom est modifie)
     Etmp = Equipe(m_equipes[index].id(), nom);
 
     // Appel de la méthode modifier() du Modèle
@@ -1498,8 +1523,9 @@ void MainWindow::modifierEquipe(int index)
 
     if (test)
     {
-
-        rafraichir();
+        // Rafraichir APRES la fin du clic : rafraichir() detruit
+        // les boutons du tableau, dont celui qui a ete clique.
+        QTimer::singleShot(0, this, [this]() { rafraichir(); });
 
         afficherNotification("Equipe modifiee.");
     }
@@ -1508,7 +1534,9 @@ void MainWindow::modifierEquipe(int index)
         QMessageBox::critical(
             this,
             "Erreur",
-            "Modification non effectuee."
+            "Modification non effectuee.\n\n"
+            "Si la base est ouverte dans SQL Developer, "
+            "faites COMMIT (ou ROLLBACK) puis reessayez."
             );
     }
 }
@@ -1795,18 +1823,22 @@ void MainWindow::supprimerEquipe(int index)
 
             if (test)
             {
-                rafraichir();
+                dialog.accept();
+
+                // Rafraichir APRES la fermeture du dialogue et la fin
+                // du clic : rafraichir() detruit le bouton clique.
+                QTimer::singleShot(0, this, [this]() { rafraichir(); });
 
                 afficherNotification("Equipe supprimee.");
-
-                dialog.accept();
             }
             else
             {
                 QMessageBox::critical(
                     &dialog,
                     "Erreur",
-                    "Suppression non effectuee."
+                    "Suppression non effectuee.\n\n"
+                    "Si la base est ouverte dans SQL Developer, "
+                    "faites COMMIT (ou ROLLBACK) puis reessayez."
                     );
             }
         }
@@ -1985,8 +2017,25 @@ void MainWindow::voirEquipe(int index)
         lireValeur(7, "-")
         );
 
+    // Recuperation de l'ID Projet depuis la base de donnees
+    QString idProjetBD;
+
+    QSqlQuery queryProjet;
+
+    queryProjet.prepare(
+        "SELECT ID_PROJET FROM EQUIPES "
+        "WHERE UPPER(TRIM(ID_EQUIPE)) = UPPER(:id)"
+        );
+
+    queryProjet.bindValue(":id", idRecherche);
+
+    if (queryProjet.exec() && queryProjet.next())
+    {
+        idProjetBD = queryProjet.value(0).toString().trimmed();
+    }
+
     QLineEdit *champProjet = creerChamp(
-        QString::number(e.idProjet())
+        lireValeur(8, "-")
         );
 
     QLineEdit *champEvaluation = creerChamp(
@@ -2938,6 +2987,9 @@ void MainWindow::afficherEquipes()
         QPushButton *qr = new QPushButton("▣");
         QPushButton *badge = new QPushButton("★");
         QPushButton *pdf = new QPushButton("📄"); // Nouveau bouton
+        QPushButton *rfid = new QPushButton("▤");
+        rfid->setToolTip("Associer une carte RFID");
+
 
         eye->setObjectName("iconButton");
         edit->setObjectName("iconButton");
@@ -2945,6 +2997,7 @@ void MainWindow::afficherEquipes()
         qr->setObjectName("iconButton");
         badge->setObjectName("iconButton");
         pdf->setObjectName("iconButton");
+        rfid->setObjectName("iconButton");
 
         eye->setFixedSize(34, 30);
         edit->setFixedSize(34, 30);
@@ -2952,6 +3005,7 @@ void MainWindow::afficherEquipes()
         qr->setFixedSize(34, 30);
         badge->setFixedSize(34, 30);
         pdf->setFixedSize(34, 30);
+        rfid->setFixedSize(34, 30);
 
         eye->setToolTip("Voir les membres");
         edit->setToolTip("Modifier l'equipe");
@@ -2966,6 +3020,7 @@ void MainWindow::afficherEquipes()
         a->addWidget(qr);
         a->addWidget(badge);
         a->addWidget(pdf); // Nouveau bouton
+        a->addWidget(rfid);
 
         m_table->setCellWidget(i, 8, actions);
         m_table->setRowHeight(i, 46);
@@ -2987,6 +3042,14 @@ void MainWindow::afficherEquipes()
 
         connect(pdf, &QPushButton::clicked,
                 [this, i]() { exporterEquipePDF(i); });
+        connect(rfid, &QPushButton::clicked,
+                [this, i]()
+                {
+                    if (i >= 0 && i < m_equipes.size())
+                    {
+                        envoyerIdEquipeCarte(m_equipes[i].id());
+                    }
+                });
 
     } // Fin du for
 

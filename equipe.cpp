@@ -303,16 +303,49 @@ bool Equipe::modifier()
 
     QString res = "e" + QString::number(m_id);
 
+    // Verrouiller la ligne SANS ATTENDRE : si SQL Developer garde
+    // une transaction ouverte, on echoue tout de suite (ORA-00054)
+    // au lieu de geler l'application.
+    QSqlQuery verrou;
+    verrou.prepare(
+        "SELECT ID_EQUIPE FROM EQUIPES "
+        "WHERE UPPER(TRIM(ID_EQUIPE)) = UPPER(:id) FOR UPDATE NOWAIT"
+        );
+    verrou.bindValue(":id", res);
+
+    if (!verrou.exec())
+    {
+        qDebug() << "Equipe verrouillee par une autre session"
+                    " (faites COMMIT dans SQL Developer) :"
+                 << verrou.lastError().text();
+        return false;
+    }
+
+    // Seul le nom est modifiable dans la fenetre "Modifier" :
+    // on ne touche pas aux autres colonnes (membres, sexe, age...).
     query.prepare(
         "UPDATE EQUIPES "
         "SET NOM_EQUIPE = :nom "
-        "WHERE ID_EQUIPE = :id"
+        "WHERE UPPER(TRIM(ID_EQUIPE)) = UPPER(:id)"
         );
 
     query.bindValue(":nom", m_nom);
     query.bindValue(":id", res);
 
-    return query.exec();
+    if (!query.exec())
+    {
+        qDebug() << "Erreur SQL Modifier Equipe :"
+                 << query.lastError().text();
+        return false;
+    }
+
+    if (query.numRowsAffected() == 0)
+    {
+        qDebug() << "Aucune equipe trouvee avec l'ID" << res;
+        return false;
+    }
+
+    return true;
 }
 
 // ==========================================
@@ -329,11 +362,40 @@ bool Equipe::supprimer(int id)
     if (!db.transaction())
         return false;
 
+    // 0. Verrouiller les lignes SANS ATTENDRE (NOWAIT).
+    // Si une autre session (ex : SQL Developer avec des
+    // modifications non validees) bloque ces lignes, Oracle
+    // renvoie ORA-00054 immediatement au lieu de geler l'appli.
+    const QStringList verrous = {
+        "SELECT ID_EQUIPE FROM EQUIPES "
+        "WHERE UPPER(TRIM(ID_EQUIPE)) = UPPER(:id) FOR UPDATE NOWAIT",
+        "SELECT ID_EQUIPE FROM PARTICIPANTS "
+        "WHERE UPPER(TRIM(ID_EQUIPE)) = UPPER(:id) FOR UPDATE NOWAIT"
+    };
+
+    for (const QString &sql : verrous)
+    {
+        QSqlQuery verrou(db);
+        verrou.prepare(sql);
+        verrou.bindValue(":id", res);
+
+        if (!verrou.exec())
+        {
+            qDebug() << "Lignes verrouillees par une autre session"
+                        " (faites COMMIT dans SQL Developer) :"
+                     << verrou.lastError().text();
+
+            db.rollback();
+            return false;
+        }
+    }
+
     // 1. Supprimer les participants liés à l'équipe
     QSqlQuery queryParticipants(db);
 
     queryParticipants.prepare(
-        "DELETE FROM PARTICIPANTS WHERE ID_EQUIPE = :id"
+        "DELETE FROM PARTICIPANTS "
+        "WHERE UPPER(TRIM(ID_EQUIPE)) = UPPER(:id)"
         );
 
     queryParticipants.bindValue(":id", res);
@@ -351,7 +413,8 @@ bool Equipe::supprimer(int id)
     QSqlQuery queryEquipe(db);
 
     queryEquipe.prepare(
-        "DELETE FROM EQUIPES WHERE ID_EQUIPE = :id"
+        "DELETE FROM EQUIPES "
+        "WHERE UPPER(TRIM(ID_EQUIPE)) = UPPER(:id)"
         );
 
     queryEquipe.bindValue(":id", res);
@@ -360,6 +423,14 @@ bool Equipe::supprimer(int id)
     {
         qDebug() << "Erreur suppression equipe :"
                  << queryEquipe.lastError().text();
+
+        db.rollback();
+        return false;
+    }
+
+    if (queryEquipe.numRowsAffected() == 0)
+    {
+        qDebug() << "Aucune equipe trouvee avec l'ID" << res;
 
         db.rollback();
         return false;
