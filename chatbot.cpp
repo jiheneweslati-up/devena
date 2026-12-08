@@ -1,5 +1,6 @@
 
 #include "chatbot.h"
+#include "participant.h"   // participantsAColonne()
 
 #include <QTextBrowser>
 #include <QLineEdit>
@@ -229,6 +230,8 @@ QString ChatbotDialog::compterParSexe()
 
 QString ChatbotDialog::ageMoyen()
 {
+    if (!participantsAColonne("AGE"))
+        return "L'âge des participants n'est pas enregistré dans la base Devena.";
     QSqlQuery query;
 
     if (!query.exec(
@@ -338,7 +341,7 @@ QString ChatbotDialog::rechercherParticipant(
     if (match.hasMatch()) {
         query.prepare(
             "SELECT ID_PARTICIPANT, NOM, PRENOM, EMAIL, "
-            "COMPETENCES, AGE, SEXE "
+            "COMPETENCES, " + QString(participantsAColonne("AGE") ? "AGE" : "NULL") + ", SEXE "
             "FROM PARTICIPANTS "
             "WHERE UPPER(ID_PARTICIPANT) = UPPER(:id)"
             );
@@ -371,7 +374,7 @@ QString ChatbotDialog::rechercherParticipant(
 
         query.prepare(
             "SELECT ID_PARTICIPANT, NOM, PRENOM, EMAIL, "
-            "COMPETENCES, AGE, SEXE "
+            "COMPETENCES, " + QString(participantsAColonne("AGE") ? "AGE" : "NULL") + ", SEXE "
             "FROM PARTICIPANTS "
             "WHERE UPPER(NOM) LIKE UPPER(:nom) "
             "OR UPPER(PRENOM) LIKE UPPER(:nom)"

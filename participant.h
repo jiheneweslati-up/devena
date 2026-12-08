@@ -26,6 +26,12 @@ class QTableView;
 class QUndoStack;
 class QVBoxLayout;
 
+class ChatbotDialog;
+
+// Colonnes reelles de la table PARTICIPANTS (lues une fois dans USER_TAB_COLUMNS) :
+// le module n'utilise que les colonnes qui existent dans la base Devena (AGE, ID_EQUIPE, NUM...).
+bool participantsAColonne(const QString& colonne);
+
 QString makeStyle(bool dark);
 
 struct Theme {
@@ -38,6 +44,8 @@ struct Participant {
     QStringList competences;
     int age = 0;
     QString sexe;
+    QString idEquipe, nomEquipe;   // colonne ID_EQUIPE (obligatoire en base)
+    QString num;                   // colonne NUM (telephone), si elle existe
     QString pole() const;
 
     Participant() {}
@@ -50,8 +58,6 @@ struct Participant {
     bool supprimer(QString id);
     bool modifier();
 };
-
-class ChatbotDialog;
 
 class ParticipantModel : public QAbstractTableModel {
     Q_OBJECT
@@ -156,7 +162,9 @@ private:
     void validate();
     void importerCv();
     QLineEdit *m_nom, *m_prenom, *m_email, *m_comp, *m_age;
+    QLineEdit *m_num = nullptr;
     QComboBox* m_sexe;
+    QComboBox* m_equipe = nullptr;
     QLabel* m_err;
     QLabel* m_info;
     QPushButton* m_cvBtn;

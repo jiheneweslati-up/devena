@@ -1,5 +1,6 @@
 #include "participant.h"
 #include "chatbot.h"
+#include "quizarduino.h"   // Quiz Arduino : reponses avec les 4 boutons de la carte
 
 #include <QAction>
 #include <QApplication>
@@ -57,6 +58,41 @@
 QT_CHARTS_USE_NAMESPACE
 #endif
 
+// ---- Colonnes reelles de PARTICIPANTS ----------------------------
+#include <QSet>
+bool participantsAColonne(const QString& colonne)
+{
+    static QSet<QString> colonnes;
+    static bool lu = false;
+    if (!lu) {
+        QSqlQuery q;
+        if (q.exec("SELECT COLUMN_NAME FROM USER_TAB_COLUMNS WHERE TABLE_NAME = 'PARTICIPANTS'")) {
+            while (q.next()) colonnes.insert(q.value(0).toString().toUpper());
+            lu = !colonnes.isEmpty();
+        }
+    }
+    return colonnes.contains(colonne.toUpper());
+}
+
+// Colonnes optionnelles ecrites par ajouter() / modifier()
+static QStringList colonnesOptionnelles()
+{
+    QStringList cols;
+    if (participantsAColonne("AGE"))       cols << "AGE";
+    if (participantsAColonne("ID_EQUIPE")) cols << "ID_EQUIPE";
+    if (participantsAColonne("NUM"))       cols << "NUM";
+    return cols;
+}
+
+static void lierOptionnelles(QSqlQuery& q, const Participant& p)
+{
+    if (participantsAColonne("AGE"))
+        q.bindValue(":age", p.age > 0 ? QVariant(p.age) : QVariant(QMetaType::fromType<int>()));
+    if (participantsAColonne("ID_EQUIPE")) q.bindValue(":id_equipe", p.idEquipe);
+    if (participantsAColonne("NUM"))
+        q.bindValue(":num", p.num.isEmpty() ? QVariant(QMetaType::fromType<QString>()) : QVariant(p.num));
+}
+
         // ================================================================ Données
         QString Participant::pole() const {
     auto has = [this](const QStringList& keys) {
@@ -75,16 +111,21 @@ QT_CHARTS_USE_NAMESPACE
 // ================================================================ Persistance BD (Atelier CRUD)
 bool Participant::ajouter() {
     QSqlQuery query;
-    query.prepare("INSERT INTO PARTICIPANTS (ID_PARTICIPANT, NOM, PRENOM, EMAIL, COMPETENCES, AGE, SEXE) VALUES (:id, :nom, :prenom, :email, :competences, :age, :sexe)");
+    // seules les colonnes presentes dans la base sont ecrites
+    QStringList cols = {"ID_PARTICIPANT", "NOM", "PRENOM", "EMAIL", "COMPETENCES", "SEXE"};
+    QStringList vals = {":id", ":nom", ":prenom", ":email", ":competences", ":sexe"};
+    for (const QString& col : colonnesOptionnelles()) { cols << col; vals << ":" + col.toLower(); }
+    query.prepare("INSERT INTO PARTICIPANTS (" + cols.join(", ") + ") VALUES (" + vals.join(", ") + ")");
     query.bindValue(":id", id);
     query.bindValue(":nom", nom);
     query.bindValue(":prenom", prenom);
     query.bindValue(":email", email);
     query.bindValue(":competences", competences.join(","));
-    query.bindValue(":age", age);
     query.bindValue(":sexe", sexe);
+    lierOptionnelles(query, *this);
     if (!query.exec()) {
         qDebug() << "Erreur SQL INSERT :" << query.lastError().text();
+        QMessageBox::warning(nullptr, "Ajout impossible", query.lastError().text());
         return false;
     }
     QSqlQuery().exec("COMMIT");
@@ -105,16 +146,19 @@ bool Participant::supprimer(QString participantId) {
 
 bool Participant::modifier() {
     QSqlQuery query;
-    query.prepare("UPDATE PARTICIPANTS SET NOM = :nom, PRENOM = :prenom, EMAIL = :email, COMPETENCES = :competences, AGE = :age, SEXE = :sexe WHERE ID_PARTICIPANT = :id");
+    QString set = "NOM = :nom, PRENOM = :prenom, EMAIL = :email, COMPETENCES = :competences, SEXE = :sexe";
+    for (const QString& col : colonnesOptionnelles()) set += ", " + col + " = :" + col.toLower();
+    query.prepare("UPDATE PARTICIPANTS SET " + set + " WHERE ID_PARTICIPANT = :id");
     query.bindValue(":id", id);
     query.bindValue(":nom", nom);
     query.bindValue(":prenom", prenom);
     query.bindValue(":email", email);
     query.bindValue(":competences", competences.join(","));
-    query.bindValue(":age", age);
     query.bindValue(":sexe", sexe);
+    lierOptionnelles(query, *this);
     if (!query.exec()) {
         qDebug() << "Erreur SQL UPDATE :" << query.lastError().text();
+        QMessageBox::warning(nullptr, "Modification impossible", query.lastError().text());
         return false;
     }
     QSqlQuery().exec("COMMIT");
@@ -182,14 +226,17 @@ QVariant ParticipantModel::data(const QModelIndex& i, int role) const {
     case 1: return p.nom;
     case 2: return p.prenom;
     case 3: return p.competences.join(", ");
-    case 4: return p.age > 0 ? QString::number(p.age) : QString();
+    case 4:
+        if (!participantsAColonne("AGE")) return p.nomEquipe.isEmpty() ? p.idEquipe : p.nomEquipe;
+        return p.age > 0 ? QString::number(p.age) : QString();
     case 5: return p.sexe;
     default: return QString();
     }
 }
 
 QVariant ParticipantModel::headerData(int s, Qt::Orientation o, int role) const {
-    static const QStringList h = {"ID", "Nom", "Prénom", "Compétences", "Âge", "Sexe", "Actions"};
+    const QStringList h = {"ID", "Nom", "Prénom", "Compétences",
+                           participantsAColonne("AGE") ? "Âge" : "Équipe", "Sexe", "Actions"};
     if (o == Qt::Horizontal && role == Qt::DisplayRole) return h.value(s);
     return {};
 }
@@ -378,6 +425,9 @@ ProfileDialog::ProfileDialog(const Participant& p, QWidget* parent) : QDialog(pa
     v->addSpacing(8);
     v->addWidget(new QLabel("✉  " + p.email));
     if (p.age > 0) v->addWidget(new QLabel("🎂 Âge : " + QString::number(p.age)));
+    if (!p.idEquipe.isEmpty())
+        v->addWidget(new QLabel("👥 Équipe : " + (p.nomEquipe.isEmpty() ? p.idEquipe : p.nomEquipe + " (" + p.idEquipe + ")")));
+    if (!p.num.isEmpty()) v->addWidget(new QLabel("📞 " + p.num));
     if (!p.sexe.isEmpty()) v->addWidget(new QLabel("👤 Sexe : " + p.sexe));
 
     auto* close = new QPushButton("Fermer");
@@ -484,8 +534,25 @@ ParticipantFormDialog::ParticipantFormDialog(QWidget* parent, const Participant*
     formLayout->addRow("Nom", m_nom);
     formLayout->addRow("Prénom", m_prenom);
     formLayout->addRow("Email", m_email);
-    formLayout->addRow("Âge", m_age);
+    // Age seulement si la colonne existe ; Equipe (obligatoire) et telephone si presents
+    if (participantsAColonne("AGE")) formLayout->addRow("Âge", m_age);
+    else m_age->hide();
     formLayout->addRow("Sexe", m_sexe);
+    if (participantsAColonne("ID_EQUIPE")) {
+        m_equipe = new QComboBox(this);
+        m_equipe->addItem("Choisir une équipe", "");
+        QSqlQuery qe;
+        if (qe.exec("SELECT ID_EQUIPE, NOM_EQUIPE FROM EQUIPES ORDER BY NOM_EQUIPE"))
+            while (qe.next())
+                m_equipe->addItem(qe.value(1).toString() + "  (" + qe.value(0).toString().trimmed() + ")",
+                                  qe.value(0).toString().trimmed());
+        formLayout->addRow("Équipe *", m_equipe);
+    }
+    if (participantsAColonne("NUM")) {
+        m_num = new QLineEdit(this);
+        m_num->setPlaceholderText("Ex: 20123456");
+        formLayout->addRow("Téléphone", m_num);
+    }
 
     auto* rowComp = new QHBoxLayout();
     rowComp->addWidget(m_comp, 1);
@@ -519,6 +586,8 @@ ParticipantFormDialog::ParticipantFormDialog(QWidget* parent, const Participant*
         m_age->setText(p->age > 0 ? QString::number(p->age) : "");
         const int sexeIndex = m_sexe->findData(p->sexe);
         if (sexeIndex >= 0) m_sexe->setCurrentIndex(sexeIndex);
+        if (m_equipe) { const int e = m_equipe->findData(p->idEquipe); if (e >= 0) m_equipe->setCurrentIndex(e); }
+        if (m_num) m_num->setText(p->num);
     }
 }
 
@@ -530,6 +599,11 @@ Participant ParticipantFormDialog::result(const QString& id) const {
     p.email = m_email->text().trimmed();
     p.age = m_age->text().toInt();
     p.sexe = m_sexe->currentData().toString();
+    if (m_equipe) {
+        p.idEquipe = m_equipe->currentData().toString();
+        p.nomEquipe = m_equipe->currentText().section("  (", 0, 0);
+    }
+    if (m_num) p.num = m_num->text().trimmed();
     for (const QString& c : m_comp->text().split(',', Qt::SkipEmptyParts))
         p.competences << c.trimmed();
     return p;
@@ -538,6 +612,10 @@ Participant ParticipantFormDialog::result(const QString& id) const {
 void ParticipantFormDialog::validate() {
     if (m_nom->text().trimmed().isEmpty() || m_prenom->text().trimmed().isEmpty()) {
         m_err->setText("Renseignez le nom et le prénom.");
+        return;
+    }
+    if (m_equipe && m_equipe->currentData().toString().isEmpty()) {
+        m_err->setText("Choisissez l'équipe du participant.");
         return;
     }
     static const QRegularExpression re(R"(^\S+@\S+\.\S+$)");
@@ -603,12 +681,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     auto* pdfBtn = new QPushButton("Exporter en PDF");
     auto* addBtn = new QPushButton("+ Ajouter un participant");
     auto* aiBtn = new QPushButton("✦ Devena AI");
+    auto* quizBtn = new QPushButton("◆ Quiz Arduino");
     addBtn->setObjectName("primary");
     aiBtn->setObjectName("aiButton");
+    quizBtn->setObjectName("aiButton");
+    quizBtn->setToolTip("Quiz : réponses avec les 4 boutons de la carte Arduino");
 
     head->addWidget(m_themeBtn);
     head->addWidget(pdfBtn);
     head->addWidget(aiBtn);
+    head->addWidget(quizBtn);
     head->addWidget(addBtn);
     v->addLayout(head);
 
@@ -664,6 +746,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
             m_proxy, &QSortFilterProxyModel::setFilterFixedString);
     connect(addBtn, &QPushButton::clicked, this, &MainWindow::onAdd);
     connect(aiBtn, &QPushButton::clicked, this, &MainWindow::ouvrirChatbot);
+    connect(quizBtn, &QPushButton::clicked, this, [this] {
+        QList<QPair<QString, QString>> joueurs;
+        for (int r = 0; r < m_model->rowCount(); ++r) {
+            const Participant& pa = m_model->at(r);
+            joueurs.append({pa.id, pa.prenom + " " + pa.nom});
+        }
+        QuizArduinoDialog dlg(this, joueurs);
+        dlg.exec();
+    });
     connect(pdfBtn, &QPushButton::clicked, this, &MainWindow::exportPdf);
     connect(m_themeBtn, &QPushButton::clicked, this, &MainWindow::toggleTheme);
     connect(m_model, &ParticipantModel::changed, this, &MainWindow::refreshKpis);
@@ -782,10 +873,20 @@ QWidget* MainWindow::buildStatsChart() {
 }
 
 void MainWindow::loadSample() {
+    // noms des equipes (table EQUIPES) pour l'affichage
+    QMap<QString, QString> equipes;
+    {
+        QSqlQuery qe;
+        if (qe.exec("SELECT ID_EQUIPE, NOM_EQUIPE FROM EQUIPES"))
+            while (qe.next()) equipes[qe.value(0).toString().trimmed()] = qe.value(1).toString();
+    }
     QSqlQuery query;
     const QString sql =
-        "SELECT ID_PARTICIPANT, NOM, PRENOM, EMAIL, COMPETENCES, AGE, SEXE "
-        "FROM PARTICIPANTS";
+        QString("SELECT ID_PARTICIPANT, NOM, PRENOM, EMAIL, COMPETENCES, %1, SEXE, %2, %3 "
+                "FROM PARTICIPANTS ORDER BY ID_PARTICIPANT")
+            .arg(participantsAColonne("AGE") ? "AGE" : "NULL")
+            .arg(participantsAColonne("ID_EQUIPE") ? "ID_EQUIPE" : "NULL")
+            .arg(participantsAColonne("NUM") ? "NUM" : "NULL");
 
     if (!query.exec(sql)) {
         qCritical() << "Erreur de lecture PARTICIPANTS :" << query.lastError().text();
@@ -807,6 +908,9 @@ void MainWindow::loadSample() {
         p.competences.removeAll(QString());
         p.age = query.value(5).toInt();
         p.sexe = query.value(6).toString();
+        p.idEquipe = query.value(7).toString().trimmed();
+        p.nomEquipe = equipes.value(p.idEquipe);
+        p.num = query.value(8).toString();
         m_model->insertAt(m_model->rowCount(), p);
     }
     query.finish();
