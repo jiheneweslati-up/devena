@@ -10,6 +10,13 @@ L'application complète, avec les modules des autres membres, est sur la branche
 - **Connexion par reconnaissance faciale** : Python + OpenCV (YuNet, SFace), vérification de vivacité ; seule une signature de 128 nombres est stockée (table `VISAGE_EMPLOYE`), jamais la photo.
 - **Employés** : CRUD Oracle (ID, nom, prénom, mot de passe, poste, email, téléphone, date d'embauche, salaire), recherche, tri (« Trier par » + croissant/décroissant), statistiques, export PDF de la liste et fiche PDF par employé.
 
+- **Arduino — Quiz Devena (partie sortie)** : bouton « ◆ Quiz Arduino » du tableau de bord. La classe `Arduino` (`arduino.cpp/.h`, Qt SerialPort, 9600 bauds) envoie à la carte `START`/`END` (buzzer au début et à la fin), `OK` (LED verte) et `KO` (LED rouge) selon la réponse. La partie entrée (les 4 boutons qui choisissent la réponse) est dans le module Participants de Nour (branche `Nour2`) ; les deux sont réunies dans l'application intégrée.
+
+## Arduino
+- Programme de la carte : `devena_quiz/devena_quiz.ino` (Arduino Uno).
+- Câblage : `docs/cablage.svg` et `docs/cablage_gros_plans.svg` — LED verte D8 et LED rouge D9 (chacune avec une résistance de 220 Ω), buzzer D10, boutons D2 à D5 vers GND.
+- Fermer le moniteur série de l'IDE Arduino avant de connecter la carte dans Devena (un seul programme peut ouvrir le port COM).
+
 ## Mise en place
 1. Base : exécuter `sql/ajouter_colonnes_employes.sql` puis `faceid/creer_table_visage.sql` (SQL Developer, F5).
 2. Email : copier `smtp_config.ini.exemple` en `smtp_config.ini` et y mettre l'adresse Gmail et son mot de passe d'application (ne jamais pousser `smtp_config.ini`).

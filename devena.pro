@@ -14,7 +14,9 @@ SOURCES += \
     motdepasseoublie.cpp \
     faceid.cpp \
     mailer.cpp \
-    employee.cpp
+    employee.cpp \
+    arduino.cpp \
+    quizarduino.cpp
 
 HEADERS += \
     appshell.h \
@@ -23,4 +25,14 @@ HEADERS += \
     motdepasseoublie.h \
     faceid.h \
     mailer.h \
-    employee.h
+    employee.h \
+    arduino.h \
+    quizarduino.h
+
+# Arduino (Quiz Devena) : partie SORTIE -> LED verte / rouge et buzzer commandes par l'application.
+# Programme de la carte : devena_quiz/devena_quiz.ino   -   cablage : docs/cablage.svg
+DEFINES += QUIZ_SORTIE
+qtHaveModule(serialport) {
+    QT += serialport
+    DEFINES += HAS_SERIAL
+}

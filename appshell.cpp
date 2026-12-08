@@ -12,6 +12,9 @@
 #include "SessionManager.h"
 #include "motdepasseoublie.h"
 #include "faceid.h"
+#ifndef DEVENA_INTEGRATION
+#include "quizarduino.h"     // Quiz Arduino (sortie : LEDs + buzzer). Dans l'integration il est dans Participants.
+#endif
 
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -475,6 +478,16 @@ QWidget *AppShell::creerDashboardPage() {
     titleColumn->addWidget(label("Vue d'ensemble de votre espace Devena","muted"));
     header->addLayout(titleColumn);
     header->addStretch();
+#ifndef DEVENA_INTEGRATION
+    auto *quiz = new QPushButton("◆  Quiz Arduino");
+    quiz->setObjectName("smallAction");
+    quiz->setToolTip("Quiz relié à la carte Arduino : LED verte / rouge et buzzer");
+    header->addWidget(quiz);
+    connect(quiz, &QPushButton::clicked, this, [this] {
+        QuizArduinoDialog dlg(this);
+        dlg.exec();
+    });
+#endif
     auto *monVisage = new QPushButton("◉  Mon visage");
     monVisage->setObjectName("smallAction");
     monVisage->setToolTip("Activer ou supprimer la connexion par reconnaissance faciale");
