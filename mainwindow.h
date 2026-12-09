@@ -19,6 +19,9 @@ class QVariantAnimation;
 class QVBoxLayout;
 
 #include "projet.h"
+#include <QByteArray>
+#include <QSerialPort>
+#include <QSerialPortInfo>
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -54,6 +57,13 @@ private slots:
     void exporterFichePdf(const QString &id); // fiche PDF d'un seul projet
     void afficherProjetGagnant();             // bouton Evaluation : classement par note et gagnant
     void basculerTheme();
+    // ===== Communication Arduino / RFID =====
+
+    void initialiserArduino();
+
+    void recevoirIdEquipe();
+
+    void envoyerEtatProjet(const QString &idEquipe);
 
 private:
     // Une action enregistree pour pouvoir l'annuler avec Ctrl+Z
@@ -163,6 +173,11 @@ private:
     QList<Projet> m_projetsAffiches;
     QList<Action> m_historique;
     bool m_suppressionEnCours = false;
+    // ===== Arduino / RFID =====
+
+    QSerialPort *serial;
+
+    QByteArray m_bufferRfid;
 
     // Kanban
     QStackedWidget *m_vues = nullptr;          // tableau ou Kanban

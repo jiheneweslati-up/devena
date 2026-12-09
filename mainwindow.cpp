@@ -1,5 +1,10 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
+#include <QSerialPort>
+#include <QSerialPortInfo>
+#include <QSqlQuery>
+#include <QSqlError>
+#include <QDebug>
 
 #include <cmath>
 
@@ -107,6 +112,8 @@ MainWindow::MainWindow(QWidget *parent)
         const QRect zone = ecran->availableGeometry();
         resize(qMin(1400, zone.width() - 20), qMin(900, zone.height() - 40));
     }
+    serial = new QSerialPort(this);
+    initialiserArduino();
 
     // Marges un peu plus serrees et sous titre sur deux lignes si besoin :
     // toute la page tient dans la fenetre, meme etroite (pas de defilement horizontal)
@@ -159,8 +166,8 @@ void MainWindow::construireMenu()
     groupe->setExclusive(true);
 
     const QList<QPushButton *> boutons = {
-        ui->boutonTableauBord, ui->boutonEmployee, ui->boutonParticipants,
-        ui->boutonEquipes, ui->boutonProjets, ui->boutonEvaluations, ui->boutonParametres};
+                                           ui->boutonTableauBord, ui->boutonEmployee, ui->boutonParticipants,
+                                           ui->boutonEquipes, ui->boutonProjets, ui->boutonEvaluations, ui->boutonParametres};
 
     for (QPushButton *b : boutons) {
         groupe->addButton(b);
@@ -451,9 +458,9 @@ bool MainWindow::ouvrirFormulaire(Projet &p, bool modification, bool lectureSeul
     choisir(statut, p.statut());
 
     auto *dateCreation = new QDateEdit(p.dateCreation().isValid() ? p.dateCreation()
-                                                                   : QDate::currentDate(), &dlg);
+                                                                  : QDate::currentDate(), &dlg);
     auto *dateLimite = new QDateEdit(p.dateLimite().isValid() ? p.dateLimite()
-                                                               : QDate::currentDate().addDays(7), &dlg);
+                                                              : QDate::currentDate().addDays(7), &dlg);
     for (QDateEdit *d : {dateCreation, dateLimite}) {
         d->setCalendarPopup(true);
         d->setDisplayFormat("dd/MM/yyyy");
@@ -1740,9 +1747,9 @@ bool MainWindow::ecrirePdfProjets(const QList<Projet> &projets, const QString &c
                 p.drawRect(marge, y, W - 2 * marge, hauteurLigne);
 
                 const QStringList valeurs = {
-                    pr.id(), pr.titre(), ouTiret(pr.thematique()), ouTiret(pr.statut()),
-                    dateOuTiret(pr.dateCreation()), dateOuTiret(pr.dateLimite()),
-                    notes.contains(pr.id()) ? note1(notes.value(pr.id()).moyenne) : QStringLiteral("-")};
+                                              pr.id(), pr.titre(), ouTiret(pr.thematique()), ouTiret(pr.statut()),
+                                              dateOuTiret(pr.dateCreation()), dateOuTiret(pr.dateLimite()),
+                                              notes.contains(pr.id()) ? note1(notes.value(pr.id()).moyenne) : QStringLiteral("-")};
                 x = marge;
                 for (int c = 0; c < valeurs.size(); ++c) {
                     p.setPen(c == 0 || c == 6 ? turquoise : blanc);
@@ -1835,9 +1842,9 @@ bool MainWindow::ecrirePdfProjets(const QList<Projet> &projets, const QString &c
                              .arg(note1(s.moyenne)).arg(s.nbEvaluations).arg(note1(s.meilleure));
         }
         const QList<QPair<QString, QString>> blocs = {
-            {tr("Description"), ouTiret(pr.description())},
-            {tr("Équipes"), equipes.isEmpty() ? tr("Aucune équipe rattachée") : equipes.join("  ·  ")},
-            {tr("Évaluation"), evaluation}};
+                                                       {tr("Description"), ouTiret(pr.description())},
+                                                       {tr("Équipes"), equipes.isEmpty() ? tr("Aucune équipe rattachée") : equipes.join("  ·  ")},
+                                                       {tr("Évaluation"), evaluation}};
 
         for (const auto &bloc : blocs) {
             police(10);
@@ -2463,32 +2470,32 @@ void MainWindow::changerStatut(const QString &id, const QString &statut)
 
     // La carte s'illumine dans sa nouvelle colonne (juste apres son affichage)
     QTimer::singleShot(30, this, [this, id] {
-    for (QFrame *carte : m_kanban->findChildren<QFrame *>("carteKanban")) {
-        if (carte->property("idProjet").toString() != id)
-            continue;
-        carte->setProperty("nouvelle", true);
-        carte->style()->unpolish(carte);
-        carte->style()->polish(carte);
-        auto *effet = new QGraphicsOpacityEffect(carte);
-        carte->setGraphicsEffect(effet);
-        auto *fondu = new QPropertyAnimation(effet, "opacity", carte);
-        fondu->setDuration(500);
-        fondu->setStartValue(0.2);
-        fondu->setEndValue(1.0);
-        fondu->setEasingCurve(QEasingCurve::OutCubic);
-        connect(fondu, &QAbstractAnimation::finished, carte, [carte] { carte->setGraphicsEffect(nullptr); });
-        fondu->start(QAbstractAnimation::DeleteWhenStopped);
-        QPointer<QFrame> garde(carte);
-        QTimer::singleShot(1400, this, [garde] {
-            if (!garde)
-                return;
-            garde->setProperty("nouvelle", false);
-            garde->style()->unpolish(garde);
-            garde->style()->polish(garde);
-        });
-        if (auto *defilement = qobject_cast<QScrollArea *>(carte->parentWidget()->parentWidget()->parentWidget()))
-            defilement->ensureWidgetVisible(carte);
-    }
+        for (QFrame *carte : m_kanban->findChildren<QFrame *>("carteKanban")) {
+            if (carte->property("idProjet").toString() != id)
+                continue;
+            carte->setProperty("nouvelle", true);
+            carte->style()->unpolish(carte);
+            carte->style()->polish(carte);
+            auto *effet = new QGraphicsOpacityEffect(carte);
+            carte->setGraphicsEffect(effet);
+            auto *fondu = new QPropertyAnimation(effet, "opacity", carte);
+            fondu->setDuration(500);
+            fondu->setStartValue(0.2);
+            fondu->setEndValue(1.0);
+            fondu->setEasingCurve(QEasingCurve::OutCubic);
+            connect(fondu, &QAbstractAnimation::finished, carte, [carte] { carte->setGraphicsEffect(nullptr); });
+            fondu->start(QAbstractAnimation::DeleteWhenStopped);
+            QPointer<QFrame> garde(carte);
+            QTimer::singleShot(1400, this, [garde] {
+                if (!garde)
+                    return;
+                garde->setProperty("nouvelle", false);
+                garde->style()->unpolish(garde);
+                garde->style()->polish(garde);
+            });
+            if (auto *defilement = qobject_cast<QScrollArea *>(carte->parentWidget()->parentWidget()->parentWidget()))
+                defilement->ensureWidgetVisible(carte);
+        }
     });
 
     notifier(statut.startsWith("Termin") ? Notification::Succes : Notification::Info,
@@ -2671,11 +2678,11 @@ QPushButton#fermerPanneau { background: transparent; border: none; font-size: 13
 QPushButton#fermerPanneau:hover { color: @texte; }
 )";
     qss.replace("@carte", c.carte.name())
-       .replace("@bordure", c.bordure.name())
-       .replace("@discret", c.discret.name())
-       .replace("@accent", c.accent.name())
-       .replace("@badge", c.badge.name())
-       .replace("@texte", c.texte.name());
+        .replace("@bordure", c.bordure.name())
+        .replace("@discret", c.discret.name())
+        .replace("@accent", c.accent.name())
+        .replace("@badge", c.badge.name())
+        .replace("@texte", c.texte.name());
     return qss;
 }
 
@@ -2846,15 +2853,15 @@ void MainWindow::afficherToast(const Notification &n, const QString &libelleActi
     if (!n.idProjet.isEmpty())
         toast->setCursor(Qt::PointingHandCursor);
     toast->setStyleSheet(QString(
-        "#toast { background: %1; border: 1px solid %2; border-left: 5px solid %3; border-radius: 8px; }"
-        "#toast QLabel { background: transparent; border: none; }"
-        "#toast QPushButton#actionToast { background: transparent; color: %3; border: 1px solid %3;"
-        " border-radius: 6px; padding: 4px 10px; font-weight: 600; }"
-        "#toast QPushButton#actionToast:hover { background: %3; color: %1; }"
-        "#toast QPushButton#fermerToast { background: transparent; border: none; color: %4; padding: 2px 4px; }"
-        "#toast QPushButton#fermerToast:hover { color: %5; }"
-        "#toast QFrame#barreToast { background: %3; border: none; border-radius: 1px; }")
-        .arg(c.carte.name(), c.bordure.name(), couleur.name(), c.discret.name(), c.texte.name()));
+                             "#toast { background: %1; border: 1px solid %2; border-left: 5px solid %3; border-radius: 8px; }"
+                             "#toast QLabel { background: transparent; border: none; }"
+                             "#toast QPushButton#actionToast { background: transparent; color: %3; border: 1px solid %3;"
+                             " border-radius: 6px; padding: 4px 10px; font-weight: 600; }"
+                             "#toast QPushButton#actionToast:hover { background: %3; color: %1; }"
+                             "#toast QPushButton#fermerToast { background: transparent; border: none; color: %4; padding: 2px 4px; }"
+                             "#toast QPushButton#fermerToast:hover { color: %5; }"
+                             "#toast QFrame#barreToast { background: %3; border: none; border-radius: 1px; }")
+                             .arg(c.carte.name(), c.bordure.name(), couleur.name(), c.discret.name(), c.texte.name()));
 
     auto *racine = new QVBoxLayout(toast);
     racine->setContentsMargins(0, 0, 0, 0);
@@ -3513,14 +3520,236 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 )";
 
     qss.replace("@fond", c.fond.name())
-       .replace("@panneau", c.panneau.name())
-       .replace("@carte", c.carte.name())
-       .replace("@bordure", c.bordure.name())
-       .replace("@texte", c.texte.name())
-       .replace("@discret", c.discret.name())
-       .replace("@accentTexte", c.accentTexte.name())   // avant @accent
-       .replace("@accent", c.accent.name())
-       .replace("@badge", c.badge.name())
-       .replace("@danger", c.danger.name());
+        .replace("@panneau", c.panneau.name())
+        .replace("@carte", c.carte.name())
+        .replace("@bordure", c.bordure.name())
+        .replace("@texte", c.texte.name())
+        .replace("@discret", c.discret.name())
+        .replace("@accentTexte", c.accentTexte.name())   // avant @accent
+        .replace("@accent", c.accent.name())
+        .replace("@badge", c.badge.name())
+        .replace("@danger", c.danger.name());
     return qss;
 }
+// ======================================
+// Initialisation de la communication Arduino
+// ======================================
+void MainWindow::initialiserArduino()
+{
+    const auto ports = QSerialPortInfo::availablePorts();
+
+    for (const QSerialPortInfo &port : ports)
+    {
+        qDebug() << "Port disponible :" << port.portName();
+
+        serial->setPort(port);
+        serial->setBaudRate(QSerialPort::Baud9600);
+        serial->setDataBits(QSerialPort::Data8);
+        serial->setParity(QSerialPort::NoParity);
+        serial->setStopBits(QSerialPort::OneStop);
+        serial->setFlowControl(QSerialPort::NoFlowControl);
+
+        if (serial->open(QIODevice::ReadWrite))
+        {
+            qDebug() << "Arduino connecte :" << port.portName();
+
+            connect(serial, &QSerialPort::readyRead,
+                    this, &MainWindow::recevoirIdEquipe);
+            return;
+        }
+    }
+
+    qDebug() << "Arduino non connecte";
+}
+
+
+// ======================================
+// Recevoir ID equipe depuis Arduino
+// Format attendu : EQUIPE:e901
+// ======================================
+void MainWindow::recevoirIdEquipe()
+{
+    if (!serial || !serial->isOpen())
+        return;
+
+    // Lire toutes les donnees envoyees par Arduino
+    const QByteArray donnees = serial->readAll();
+    qDebug() << "Donnees brutes Arduino :" << donnees;
+
+    m_bufferRfid.append(donnees);
+
+    // Traiter chaque ligne terminee par \n
+    while (m_bufferRfid.contains('\n'))
+    {
+        const int position = m_bufferRfid.indexOf('\n');
+        const QByteArray ligne = m_bufferRfid.left(position).trimmed();
+        m_bufferRfid.remove(0, position + 1);
+
+        const QString message = QString::fromUtf8(ligne);
+        qDebug() << "Message recu :" << message;
+
+        if (message.startsWith("EQUIPE:"))
+        {
+            const QString idEquipe = message.mid(7).trimmed();
+
+            if (!idEquipe.isEmpty())
+            {
+                qDebug() << "ID equipe recu :" << idEquipe;
+                envoyerEtatProjet(idEquipe);
+            }
+        }
+        else if (!message.isEmpty())
+        {
+            qDebug() << "Message Arduino ignore :" << message;
+        }
+    }
+}
+
+
+// ======================================
+// Texte lisible par l'ecran LCD 16x2 :
+// pas d'accents (l'ecran ne les connait pas),
+// pas de '|' (separateur du message)
+// ======================================
+static QString pourLcd(const QString &texte)
+{
+    const QString decompose = texte.normalized(QString::NormalizationForm_D);
+    QString resultat;
+    for (const QChar ch : decompose)
+    {
+        if (ch.category() == QChar::Mark_NonSpacing)
+            continue;                        // e + accent -> e
+        if (ch == QLatin1Char('|'))
+            resultat += QLatin1Char('/');
+        else if (ch.unicode() >= 32 && ch.unicode() < 127)
+            resultat += ch;                  // ASCII seulement
+        else
+            resultat += QLatin1Char(' ');
+    }
+    return resultat.simplified();
+}
+
+
+// ======================================
+// Chercher le projet de l'equipe dans Oracle puis
+// repondre a Arduino :
+//   PROJET:<id projet>|<titre>|<etat>   (l'equipe a un projet)
+//   STATUS:<message>                    (erreur, equipe inconnue ou sans projet)
+// ======================================
+void MainWindow::envoyerEtatProjet(const QString &idEquipe)
+{
+    QSqlQuery query;
+
+    // 1. Chercher le projet associe a l'equipe
+    query.prepare(
+        "SELECT ID_PROJET FROM EQUIPES "
+        "WHERE ID_EQUIPE = :idEquipe"
+        );
+
+    query.bindValue(":idEquipe", idEquipe);
+
+    QString etat;
+    QString idProjet;
+    QString titre;
+    bool projetTrouve = false;
+
+    if (!query.exec())
+    {
+        etat = "ERREUR DB";
+        qDebug() << "Erreur SQL :" << query.lastError().text();
+    }
+    else if (!query.next())
+    {
+        etat = "ID INCONNU";
+    }
+    else
+    {
+        idProjet = query.value(0).toString().trimmed();
+
+        if (idProjet.isEmpty())
+        {
+            etat = "SANS PROJET";
+        }
+        else
+        {
+            // 2. Charger les informations du projet
+            Projet projet;
+            QString erreur;
+
+            if (!Projet::charger(idProjet, projet, &erreur))
+            {
+                etat = "PROJET INTROUVABLE";
+                qDebug() << "Erreur chargement :" << erreur;
+            }
+            else
+            {
+                projetTrouve = true;
+                titre = projet.titre().trimmed();
+                const QString statut = projet.statut().trimmed();
+
+                // 3. Determiner l'etat reel du projet
+                if (statut.startsWith("Termin", Qt::CaseInsensitive))
+                {
+                    etat = "TERMINE";
+                }
+                else if (statut.startsWith("Annul", Qt::CaseInsensitive))
+                {
+                    etat = "ANNULE";
+                }
+                else if (projet.dateLimite().isValid()
+                         && projet.dateLimite() < QDate::currentDate())
+                {
+                    etat = "EN RETARD";
+                }
+                else if (statut.compare("En cours", Qt::CaseInsensitive) == 0)
+                {
+                    etat = "EN COURS";
+                }
+                else if (statut.compare("En attente", Qt::CaseInsensitive) == 0)
+                {
+                    etat = "EN ATTENTE";
+                }
+                else
+                {
+                    etat = statut.toUpper();
+                }
+
+                qDebug() << "ID Equipe :" << idEquipe;
+                qDebug() << "ID Projet :" << idProjet;
+                qDebug() << "Titre :" << titre;
+                qDebug() << "Statut :" << statut;
+                qDebug() << "Etat final :" << etat;
+            }
+        }
+    }
+
+    // 4. Envoyer a Arduino pour affichage LCD
+    if (serial && serial->isOpen())
+    {
+        QByteArray reponse;
+
+        if (projetTrouve)
+        {
+            // Ligne 1 de l'ecran : ID du projet + etat ; ligne 2 : nom du projet
+            // (titre limite a 40 caracteres : l'Arduino le fait defiler s'il depasse 16)
+            reponse = "PROJET:"
+                      + pourLcd(idProjet).left(10).toLatin1() + '|'
+                      + pourLcd(titre).left(40).toLatin1() + '|'
+                      + pourLcd(etat).left(11).toLatin1() + '\n';
+        }
+        else
+        {
+            reponse = "STATUS:" + pourLcd(etat).left(16).toLatin1() + '\n';
+        }
+
+        serial->write(reponse);
+        serial->flush();
+
+        qDebug() << "Envoye a Arduino :" << reponse.trimmed();
+    }
+    else
+    {
+        qDebug() << "Arduino non connecte : impossible d'envoyer l'etat";
+    }
+}
+
