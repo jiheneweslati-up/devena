@@ -57,6 +57,21 @@ struct LignePodium
     QString idEvaluation;    // EVALUATION.ID_EVALUATION
 };
 
+// Une proposition du métier « Affectation intelligente » (une équipe)
+struct AffectationEquipe
+{
+    QString idEquipe;        // EQUIPES.ID_EQUIPE
+    QString nomEquipe;       // EQUIPES.NOM_EQUIPE
+    QString competences;     // EQUIPES.COMPETENCES
+    QString idActuel;        // EQUIPES.ID_EVALUATION (jury actuel)
+    QString juryActuel;      // libellé du jury actuel
+    QString idPropose;       // jury proposé par l'algorithme
+    QString juryPropose;     // libellé du jury proposé
+    QString domaine;         // domaine reconnu dans les compétences (IA, Web, IoT, Sécurité)
+    int     score = 0;       // correspondance compétences / jury proposé (0 à 100 %)
+    bool    aChanger = false;
+};
+
 class Evaluation
 {
     QString id;               // ID_EVALUATION  (ex. « EV05 »)
@@ -109,6 +124,17 @@ public:
     QList<ResumeEvaluation> dernieres(int nombre);
     QList<ResumeEvaluation> lister(const QString &recherche, int tri, const QDate &depuis);
     static QList<LignePodium> podium(int nombre);     // métier Flyer : les meilleures équipes
+
+    // ----- Métier « Affectation intelligente » des équipes aux jurys -----
+    static QList<AffectationEquipe> proposerAffectations();                       // SELECT + algorithme
+    static bool appliquerAffectations(const QList<AffectationEquipe> &liste);     // UPDATE EQUIPES (transaction)
+
+    // ----- Scénario Arduino « clavier du jury » (saisie de la note au clavier 4x4) -----
+    static bool trouverEmploye(const QString &code, QString &idEmploye, QString &nomComplet); // SELECT EMPLOYES
+    static QStringList evaluationsDuJury(const QString &idEmploye);    // GERER + EMPLOYES.POSTE
+    static QString idEvaluationDepuisClavier(const QString &chiffres); // « 5 » -> « EV05 »
+    static bool enregistrerNoteJury(const QString &idEvaluation, double nouvelleNote);         // UPDATE EVALUATION
+    static QStringList equipesDuJury(const QString &idEvaluation);     // recherche (touche A) : jointure EQUIPES / EVALUATION
 
     // ----- Liste pour le champ « Type » du formulaire -----
     static QStringList listeTypes();

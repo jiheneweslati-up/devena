@@ -34,10 +34,27 @@
 #include <QFontMetrics>
 #include <QProgressBar>
 #include <QGridLayout>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <algorithm>
 #include <QtCharts/QChart>
 #include <QtCharts/QPieSeries>
 #include <QtCharts/QPieSlice>
+#include <QtCharts/QPolarChart>
+#include <QtCharts/QLineSeries>
+#include <QtCharts/QAreaSeries>
+#include <QtCharts/QValueAxis>
+#include <QtCharts/QCategoryAxis>
+#include <QSlider>
+#include <QSpinBox>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QListWidget>
+#include <QFrame>
+#include <QTime>
+#include <QDebug>
 
 
 // ===========================================================================
@@ -179,7 +196,7 @@ QLabel *evalIconeCarree(const QString &icone, const QString &couleur, int taille
     l->setFixedSize(taille, taille);
     l->setAlignment(Qt::AlignCenter);
     l->setStyleSheet(evalStyle(QString("background:%1; border-radius:10px; font-size:%2px;")
-                                   .arg(couleur).arg(taille / 2)));
+                               .arg(couleur).arg(taille / 2)));
     return l;
 }
 
@@ -285,6 +302,32 @@ void MainWindow::initModuleEvaluation()
     ui->btnFlyer->setMenu(menuFlyer);
     connect(m_actionFlyerEvaluation, &QAction::triggered, this, &MainWindow::ouvrirFlyerEvaluation);
     connect(actionGagnants,          &QAction::triggered, this, &MainWindow::ouvrirFlyerGagnants);
+
+    // ----- Métier « Affectation intelligente » : bouton sous le classement des équipes -----
+    auto *btnAffectation = new QPushButton(QString::fromUtf8("🧠  Affectation intelligente des équipes"));
+    btnAffectation->setProperty("role", "primary");
+    btnAffectation->setCursor(Qt::PointingHandCursor);
+    btnAffectation->setToolTip(QString::fromUtf8("Proposer le meilleur jury pour chaque équipe selon ses compétences"));
+    ui->layoutClassement->addWidget(btnAffectation);
+    connect(btnAffectation, &QPushButton::clicked, this, &MainWindow::ouvrirAffectationEquipes);
+
+    // ----- Métier « Grille de notation » : bouton à côté du champ Note -----
+    auto *btnGrille = new QPushButton(QString::fromUtf8("🎯 Grille de notation"));
+    btnGrille->setProperty("role", "secondary");
+    btnGrille->setCursor(Qt::PointingHandCursor);
+    btnGrille->setToolTip(QString::fromUtf8("Calculer la note à partir de plusieurs critères"));
+    ui->layoutNote->insertWidget(2, btnGrille);
+    connect(btnGrille, &QPushButton::clicked, this, &MainWindow::ouvrirGrilleNotation);
+
+    // ----- Scénario Arduino « clavier du jury » : bouton en haut de la page -----
+    auto *btnClavierJury = new QPushButton(QString::fromUtf8("⌨ Clavier jury"));
+    btnClavierJury->setProperty("role", "secondary");
+    btnClavierJury->setCursor(Qt::PointingHandCursor);
+    btnClavierJury->setToolTip(QString::fromUtf8("Le jury saisit la note sur le clavier de l'Arduino"));
+    ui->layoutEntete->insertWidget(ui->layoutEntete->indexOf(m_btnModeClair), btnClavierJury, 0, Qt::AlignTop);
+    connect(btnClavierJury, &QPushButton::clicked, this, &MainWindow::ouvrirClavierJury);
+    // Données reçues de l'Arduino : le port série émet readyRead()
+    connect(m_arduino.getserial(), &QSerialPort::readyRead, this, &MainWindow::lectureArduinoJury);
 
     // ----- Métier Chrono : le QTimer appelle tickChronoEvaluation() chaque seconde -----
     connect(&m_chronoEvaluation, &QTimer::timeout, this, &MainWindow::tickChronoEvaluation);
@@ -415,7 +458,7 @@ void MainWindow::changerOngletEvaluation(int index)
 void MainWindow::actualiserEvaluations()
 {
     remplacerModeleEvaluation(ui->tableEvaluations,
-                              Evtmp.afficher(ui->leRecherche->text(), ui->cbTri->currentIndex(), debutPeriodeEvaluation()));
+                    Evtmp.afficher(ui->leRecherche->text(), ui->cbTri->currentIndex(), debutPeriodeEvaluation()));
     ajouterColonneActionsEvaluation();     // ✎ Modifier · 🗑 Supprimer · 📄 PDF sur chaque ligne
     remplacerModeleEvaluation(ui->tableClassement, Evtmp.classementEquipes());
 
@@ -427,9 +470,9 @@ void MainWindow::actualiserEvaluations()
     ui->lblTitreListe->setText(QString::fromUtf8("Tableau des évaluations (%1)").arg(nbLignes));
     ui->btnOngletClassement->setText(QString::fromUtf8("🏆   Classement && alertes (%1)").arg(nbAlertes));
     ui->lblSousAlertes->setText(nbAlertes == 0
-                                    ? QString::fromUtf8("Aucune alerte : toutes les notes sont supérieures ou égales à 10/20. 🎉")
-                                    : QString::fromUtf8("%1 évaluation(s) ont une note inférieure à 10/20 : un accompagnement est recommandé.")
-                                          .arg(nbAlertes));
+        ? QString::fromUtf8("Aucune alerte : toutes les notes sont supérieures ou égales à 10/20. 🎉")
+        : QString::fromUtf8("%1 évaluation(s) ont une note inférieure à 10/20 : un accompagnement est recommandé.")
+              .arg(nbAlertes));
     ui->btnPdfAlertes->setEnabled(nbAlertes > 0);
 
     rafraichirStatistiquesEvaluation();
@@ -487,8 +530,8 @@ void MainWindow::majSelectionEvaluation()
     if (m_actionFlyerEvaluation)
         m_actionFlyerEvaluation->setEnabled(selection);
     ui->lblSelection->setText(selection
-                                  ? QString::fromUtf8("Évaluation %1 sélectionnée.").arg(id)
-                                  : QString::fromUtf8("Sélectionnez une évaluation dans le tableau (double-clic pour la modifier)."));
+        ? QString::fromUtf8("Évaluation %1 sélectionnée.").arg(id)
+        : QString::fromUtf8("Sélectionnez une évaluation dans le tableau (double-clic pour la modifier)."));
 }
 
 // ===========================================================================
@@ -609,13 +652,13 @@ bool MainWindow::controlerSaisieEvaluation()
     static const QRegularExpression texteSimple("^[A-Za-zÀ-ÿ0-9 '\\-/&.]+$");
 
     const bool nomOk = !nom.isEmpty() && nom.toUtf8().size() <= Evaluation::LONGUEUR_NOM
-                       && contientLettre.match(nom).hasMatch() && texteSimple.match(nom).hasMatch();
+                    && contientLettre.match(nom).hasMatch() && texteSimple.match(nom).hasMatch();
     marquerErreurEvaluation(ui->leNom, !nomOk);
     if (!nomOk)
         erreurs << QString::fromUtf8("• Le nom est obligatoire (20 octets max : une lettre accentuée compte double, au moins une lettre).");
 
     const bool typeOk = !type.isEmpty() && type.toUtf8().size() <= Evaluation::LONGUEUR_TYPE
-                        && contientLettre.match(type).hasMatch() && texteSimple.match(type).hasMatch();
+                     && contientLettre.match(type).hasMatch() && texteSimple.match(type).hasMatch();
     marquerErreurEvaluation(ui->cbType, !typeOk);
     if (!typeOk)
         erreurs << QString::fromUtf8("• Le type d'évaluation est obligatoire (ex. : IA, Web, IoT), 20 octets max.");
@@ -629,8 +672,8 @@ bool MainWindow::controlerSaisieEvaluation()
         erreurs << QString::fromUtf8("• La date doit être valide et ne peut pas être dans le futur.");
 
     const bool remarqueOk = remarque.length() >= Evaluation::REMARQUE_MIN
-                            && remarque.length() <= Evaluation::REMARQUE_MAX
-                            && contientLettre.match(remarque).hasMatch();
+                         && remarque.length() <= Evaluation::REMARQUE_MAX
+                         && contientLettre.match(remarque).hasMatch();
     marquerErreurEvaluation(ui->teRemarque, !remarqueOk);
     if (!remarqueOk)
         erreurs << QString::fromUtf8("• La remarque doit contenir entre 3 et 200 caractères, avec au moins une lettre.");
@@ -666,14 +709,14 @@ void MainWindow::enregistrerEvaluation()
         arreterChronoEvaluation(); // enregistré à temps : on arrête le chrono
         actualiserEvaluations();   // Refresh : ré-exécuter le SELECT
         QMessageBox::information(this, QObject::tr("OK"),
-                                 ajout ? QObject::tr("Ajout effectué (%1).").arg(E.getId())
-                                       : QObject::tr("Modification effectuée."));
+            ajout ? QObject::tr("Ajout effectué (%1).").arg(E.getId())
+                  : QObject::tr("Modification effectuée."));
         viderFormulaireEvaluation();
         changerOngletEvaluation(0);
     } else {
         QMessageBox::critical(this, QObject::tr("Not OK"),
-                              (ajout ? QObject::tr("Ajout non effectué.\n") : QObject::tr("Modification non effectuée.\n"))
-                                  + Evaluation::derniereErreur());
+            (ajout ? QObject::tr("Ajout non effectué.\n") : QObject::tr("Modification non effectuée.\n"))
+                + Evaluation::derniereErreur());
     }
 }
 
@@ -687,7 +730,7 @@ void MainWindow::supprimerEvaluationSelectionnee()
         return;
 
     if (QMessageBox::question(this, "Supprimer",
-                              QString::fromUtf8("Supprimer définitivement l'évaluation %1 ?").arg(id)) != QMessageBox::Yes)
+            QString::fromUtf8("Supprimer définitivement l'évaluation %1 ?").arg(id)) != QMessageBox::Yes)
         return;
 
     const bool test = Evtmp.supprimer(id);   // DELETE dans la base
@@ -826,11 +869,11 @@ void MainWindow::majGraphiqueDonutEvaluation(const StatistiquesEvaluation &s)
 
     struct Tranche { QString nom; QString detail; QString couleur; int nb; };
     const QList<Tranche> tranches = {
-                                      {QString::fromUtf8("Excellent"), QString::fromUtf8("note ≥ 16"),     "#67F0B5", s.tranches[0]},
-                                      {QString::fromUtf8("Très bien"), QString::fromUtf8("14 ≤ note < 16"), "#18D9EF", s.tranches[1]},
-                                      {QString::fromUtf8("Passable"),  QString::fromUtf8("10 ≤ note < 14"), "#f5c242", s.tranches[2]},
-                                      {QString::fromUtf8("Faible"),    QString::fromUtf8("note < 10"),      "#e2574c", s.tranches[3]},
-                                      };
+        {QString::fromUtf8("Excellent"), QString::fromUtf8("note ≥ 16"),     "#67F0B5", s.tranches[0]},
+        {QString::fromUtf8("Très bien"), QString::fromUtf8("14 ≤ note < 16"), "#18D9EF", s.tranches[1]},
+        {QString::fromUtf8("Passable"),  QString::fromUtf8("10 ≤ note < 14"), "#f5c242", s.tranches[2]},
+        {QString::fromUtf8("Faible"),    QString::fromUtf8("note < 10"),      "#e2574c", s.tranches[3]},
+    };
 
     // Donut (QtCharts) avec le total au centre
     auto *donut = new QPieSeries;
@@ -1017,7 +1060,7 @@ QString MainWindow::choisirCheminPdfEvaluation(const QString &nomParDefaut)
 void MainWindow::proposerOuvrirPdfEvaluation(const QString &chemin)
 {
     if (QMessageBox::question(this, "Export PDF",
-                              QString::fromUtf8("PDF enregistré :\n%1\n\nVoulez-vous l'ouvrir ?").arg(chemin)) == QMessageBox::Yes)
+            QString::fromUtf8("PDF enregistré :\n%1\n\nVoulez-vous l'ouvrir ?").arg(chemin)) == QMessageBox::Yes)
         QDesktopServices::openUrl(QUrl::fromLocalFile(chemin));
 }
 
@@ -1210,15 +1253,15 @@ void MainWindow::exporterFicheEvaluationPdf()
     // Tableau à deux colonnes : libellé (cyan) | valeur
     struct Ligne { QString libelle; QString valeur; QColor couleur; bool gras; };
     const QList<Ligne> infos = {
-                                 {"Identifiant",                              r.id,                 PDF_CYAN,  true},
-                                 {QString::fromUtf8("Type d'évaluation"),     evalOuTiret(r.type),  PDF_TEXTE, false},
-                                 {QString::fromUtf8("Date d'évaluation"),     evalDate(r.date),     PDF_TEXTE, false},
-                                 {"Note",
-                                  QString("%1 / 20   %2").arg(QString::number(r.note, 'f', 1), EvaluationModel::etoiles(r.note)),
-                                  alerte ? PDF_ROUGE : PDF_TEXTE, true},
-                                 {QString::fromUtf8("Équipes évaluées"),      QString::number(r.nbEquipes), PDF_TEXTE, false},
-                                 {"Remarque",                                 r.remarque,           PDF_TEXTE, false},
-                                 };
+        {"Identifiant",                              r.id,                 PDF_CYAN,  true},
+        {QString::fromUtf8("Type d'évaluation"),     evalOuTiret(r.type),  PDF_TEXTE, false},
+        {QString::fromUtf8("Date d'évaluation"),     evalDate(r.date),     PDF_TEXTE, false},
+        {"Note",
+         QString("%1 / 20   %2").arg(QString::number(r.note, 'f', 1), EvaluationModel::etoiles(r.note)),
+         alerte ? PDF_ROUGE : PDF_TEXTE, true},
+        {QString::fromUtf8("Équipes évaluées"),      QString::number(r.nbEquipes), PDF_TEXTE, false},
+        {"Remarque",                                 r.remarque,           PDF_TEXTE, false},
+    };
 
     const int gauche  = 60;
     const int largeur = page.width() - 120;
@@ -1227,7 +1270,7 @@ void MainWindow::exporterFicheEvaluationPdf()
         const QFont policeValeur = pdfPolice(13, ligne.gras);
         const QRect zoneValeur(gauche + colLib + 14, 0, largeur - colLib - 28, 2000);
         const int h = qMax(42, QFontMetrics(policeValeur).boundingRect(zoneValeur, Qt::TextWordWrap,
-                                                                       ligne.valeur).height() + 20);
+                                                                        ligne.valeur).height() + 20);
 
         p.setPen(QPen(PDF_BORD, 1));
         p.setBrush(PDF_CARTE);
@@ -1365,8 +1408,8 @@ QImage MainWindow::creerFlyerEvaluation(const Evaluation &e) const
                QString::fromUtf8("Résultat de l'évaluation"));
 
     const QString nom = !e.getNom().trimmed().isEmpty()  ? e.getNom()
-                        : !e.getType().trimmed().isEmpty() ? "Jury " + e.getType()
-                                                           : QString::fromUtf8("Évaluation");
+                      : !e.getType().trimmed().isEmpty() ? "Jury " + e.getType()
+                      : QString::fromUtf8("Évaluation");
     const QFont policeNom = flyerPolice(56, true);
     p.setFont(policeNom);
     p.setPen(FLYER_BLANC);
@@ -1557,7 +1600,7 @@ void MainWindow::afficherApercuFlyer(const QImage &flyer, const QString &nomParD
             return;
         }
         if (QMessageBox::question(&dialog, "Flyer",
-                                  QString::fromUtf8("Flyer enregistré :\n%1\n\nVoulez-vous l'ouvrir ?").arg(chemin)) == QMessageBox::Yes)
+                QString::fromUtf8("Flyer enregistré :\n%1\n\nVoulez-vous l'ouvrir ?").arg(chemin)) == QMessageBox::Yes)
             QDesktopServices::openUrl(QUrl::fromLocalFile(chemin));
         dialog.accept();
     });
@@ -1701,8 +1744,8 @@ void MainWindow::basculerModeClairEvaluation()
 void MainWindow::appliquerStylesFixesEvaluation()
 {
     ui->lblMode->setStyleSheet(evalStyle(Connection::estModeDemo()
-                                         ? "color:#f5c242; font-size:12px; padding-top:8px;"
-                                         : "color:#67F0B5; font-size:12px; padding-top:8px;"));
+        ? "color:#f5c242; font-size:12px; padding-top:8px;"
+        : "color:#67F0B5; font-size:12px; padding-top:8px;"));
 
     // Cadres des statistiques (comme « Organigramme des équipes »)
     for (QWidget *carte : {static_cast<QWidget*>(ui->carteStatEvaluations), static_cast<QWidget*>(ui->carteStatTop5),
@@ -1740,6 +1783,899 @@ void MainWindow::appliquerThemeEvaluation()
     for (const auto &paire : m_stylesUi)
         if (paire.first)
             paire.first->setStyleSheet(m_modeClair ? Theme::versClair(paire.second) : paire.second);
+}
+
+// ===========================================================================
+//  MÉTIER « AFFECTATION INTELLIGENTE » : quel jury pour quelle équipe ?
+//  - les propositions sont calculées par Evaluation::proposerAffectations()
+//    (SELECT sur EVALUATION et EQUIPES + algorithme de correspondance)
+//  - « Appliquer » : Evaluation::appliquerAffectations() (UPDATE EQUIPES, transaction)
+// ===========================================================================
+void MainWindow::ouvrirAffectationEquipes()
+{
+    const QList<AffectationEquipe> propositions = Evaluation::proposerAffectations();
+    if (propositions.isEmpty()) {
+        QMessageBox::information(this, "Affectation",
+            QString::fromUtf8("Aucune équipe trouvée dans la base.\n") + Evaluation::derniereErreur());
+        return;
+    }
+
+    int nbChangements = 0, nbBien = 0, nbSans = 0;
+    for (const AffectationEquipe &a : propositions) {
+        if (a.aChanger)          ++nbChangements;
+        else if (a.score > 0)    ++nbBien;
+        else                     ++nbSans;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(QString::fromUtf8("Affectation intelligente des équipes"));
+    dialog.resize(1050, 600);
+    auto *v = new QVBoxLayout(&dialog);
+    v->setSpacing(10);
+
+    auto *titre = new QLabel(QString::fromUtf8("🧠  Affectation intelligente des équipes"));
+    titre->setProperty("role", "sectionTitle");
+    auto *explication = new QLabel(QString::fromUtf8(
+        "Pour chaque équipe, l'application compare ses compétences au domaine de chaque jury "
+        "(IA, Web, IoT, Sécurité) et propose le jury le plus adapté, en répartissant les équipes "
+        "équitablement entre les jurys d'un même domaine."));
+    explication->setProperty("role", "muted");
+    explication->setWordWrap(true);
+    v->addWidget(titre);
+    v->addWidget(explication);
+
+    // ----- Tableau des propositions -----
+    auto *table = new QTableWidget(propositions.size(), 6);
+    table->setHorizontalHeaderLabels({QString::fromUtf8("Équipe"), QString::fromUtf8("Compétences"),
+                                      "Jury actuel", QString::fromUtf8("Jury proposé"),
+                                      "Correspondance", "Statut"});
+    table->verticalHeader()->hide();
+    table->verticalHeader()->setDefaultSectionSize(40);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setAlternatingRowColors(true);
+    table->setShowGrid(false);
+    table->setFocusPolicy(Qt::NoFocus);
+    table->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+
+    const QString vert   = m_modeClair ? "#12946A" : "#67F0B5";
+    const QString orange = m_modeClair ? "#B7791F" : "#f5c242";
+    const QString rouge  = m_modeClair ? "#C0392B" : "#FF8C99";
+
+    for (int i = 0; i < propositions.size(); ++i) {
+        const AffectationEquipe &a = propositions[i];
+
+        QString statut;
+        QString couleurStatut;
+        if (a.aChanger)          { statut = QString::fromUtf8("⚠ À changer");             couleurStatut = orange; }
+        else if (a.score > 0)    { statut = QString::fromUtf8("✅ Bien affectée");         couleurStatut = vert;   }
+        else                     { statut = QString::fromUtf8("— Aucune correspondance"); couleurStatut = rouge;  }
+
+        const QString correspondance = a.score > 0
+            ? QString("%1 %  (%2)").arg(a.score).arg(a.domaine)
+            : QString::fromUtf8("0 %");
+
+        const QStringList valeurs = {a.nomEquipe, a.competences, a.juryActuel, a.juryPropose,
+                                     correspondance, statut};
+        for (int c = 0; c < valeurs.size(); ++c) {
+            auto *item = new QTableWidgetItem(valeurs[c]);
+            if (c == 3 && a.aChanger)
+                item->setFont([] { QFont f; f.setBold(true); return f; }());
+            if (c == 4)
+                item->setForeground(QColor(a.score >= 70 ? vert : a.score >= 40 ? orange : rouge));
+            if (c == 5)
+                item->setForeground(QColor(couleurStatut));
+            table->setItem(i, c, item);
+        }
+    }
+    v->addWidget(table, 1);
+
+    // ----- Résumé + boutons -----
+    auto *resume = new QLabel(QString::fromUtf8("%1 équipe(s) analysée(s)  ·  %2 bien affectée(s)  ·  "
+                                                "%3 changement(s) proposé(s)  ·  %4 sans correspondance")
+                                  .arg(propositions.size()).arg(nbBien).arg(nbChangements).arg(nbSans));
+    resume->setStyleSheet(evalStyle("color:#DCE7F4; font-weight:bold;"));
+
+    auto *btnFermer = new QPushButton("Fermer");
+    btnFermer->setProperty("role", "secondary");
+    auto *btnAppliquer = new QPushButton(QString::fromUtf8("Appliquer les changements (%1)").arg(nbChangements));
+    btnAppliquer->setProperty("role", "primary");
+    btnAppliquer->setEnabled(nbChangements > 0);
+
+    auto *bas = new QHBoxLayout;
+    bas->addWidget(resume);
+    bas->addStretch();
+    bas->addWidget(btnFermer);
+    bas->addWidget(btnAppliquer);
+    v->addLayout(bas);
+
+    connect(btnFermer, &QPushButton::clicked, &dialog, &QDialog::reject);
+    connect(btnAppliquer, &QPushButton::clicked, &dialog, [this, &dialog, &propositions, nbChangements] {
+        if (QMessageBox::question(&dialog, "Affectation",
+                QString::fromUtf8("Enregistrer %1 changement(s) d'affectation dans la base ?\n"
+                                  "(UPDATE de la colonne ID_EVALUATION de la table EQUIPES)")
+                    .arg(nbChangements)) != QMessageBox::Yes)
+            return;
+
+        if (Evaluation::appliquerAffectations(propositions)) {
+            QMessageBox::information(&dialog, "Affectation",
+                                     QString::fromUtf8("Affectations enregistrées dans la base."));
+            dialog.accept();
+            actualiserEvaluations();              // classement, colonne « Équipes », statistiques à jour
+        } else {
+            QMessageBox::critical(&dialog, "Affectation",
+                                  QString::fromUtf8("Affectations non enregistrées (aucun changement fait).\n")
+                                      + Evaluation::derniereErreur());
+        }
+    });
+
+    dialog.exec();
+}
+
+// ===========================================================================
+//  MÉTIER « GRILLE DE NOTATION PAR CRITÈRES » (aucun lien avec la base)
+//  - le jury note 5 critères (0 à 10) avec des curseurs, chacun avec un coefficient
+//  - note finale /20 = moyenne pondérée, calculée en direct
+//  - graphique radar (QPolarChart) mis à jour en temps réel
+//  - remarque générée automatiquement (points forts / à améliorer)
+//  - modèles de grille enregistrés / chargés dans un fichier JSON (sur le PC)
+// ===========================================================================
+namespace {
+
+struct CritereGrille { QString icone; QString nom; int coefficient; };
+
+const QList<CritereGrille> &criteresGrille()
+{
+    static const QList<CritereGrille> liste = {
+        {QString::fromUtf8("💡"), QString::fromUtf8("Innovation"),        3},
+        {QString::fromUtf8("⚙"),  QString::fromUtf8("Qualité technique"), 3},
+        {QString::fromUtf8("🎤"), QString::fromUtf8("Présentation"),      2},
+        {QString::fromUtf8("🌍"), QString::fromUtf8("Impact"),            1},
+        {QString::fromUtf8("👥"), QString::fromUtf8("Travail d'équipe"),  1}
+    };
+    return liste;
+}
+
+// Moyenne pondérée ramenée sur 20, arrondie à 0,1
+double noteGrille(const QVector<int> &notes, const QVector<int> &coefficients)
+{
+    int total = 0, maximum = 0;
+    for (int i = 0; i < notes.size(); ++i) {
+        total   += notes[i] * coefficients[i];
+        maximum += 10 * coefficients[i];
+    }
+    return maximum > 0 ? qRound(200.0 * total / maximum) / 10.0 : 0.0;
+}
+
+// Remarque automatique : critères ≥ 8 = points forts, critères ≤ 5 = à améliorer
+QString remarqueGrille(const QVector<int> &notes)
+{
+    QStringList forts, faibles;
+    for (int i = 0; i < notes.size(); ++i) {
+        const QString nom = criteresGrille()[i].nom.toLower();
+        if (notes[i] >= 8)      forts   << nom;
+        else if (notes[i] <= 5) faibles << nom;
+    }
+    QString remarque;
+    if (!forts.isEmpty())
+        remarque += QString::fromUtf8("Points forts : ") + forts.join(", ") + ". ";
+    if (!faibles.isEmpty())
+        remarque += QString::fromUtf8("À améliorer : ") + faibles.join(", ") + ".";
+    if (remarque.isEmpty())
+        remarque = QString::fromUtf8("Projet équilibré, résultats corrects sur tous les critères.");
+    return remarque.trimmed().left(Evaluation::REMARQUE_MAX);
+}
+
+} // namespace
+
+void MainWindow::ouvrirGrilleNotation()
+{
+    const QList<CritereGrille> &criteres = criteresGrille();
+    const int n = criteres.size();
+
+    // Valeurs de départ : celles de la dernière utilisation (sinon 5/10 et coefficients par défaut)
+    if (m_grilleNotes.size() != n || m_grilleCoefs.size() != n) {
+        m_grilleNotes = QVector<int>(n, 5);
+        m_grilleCoefs.clear();
+        for (const CritereGrille &c : criteres)
+            m_grilleCoefs << c.coefficient;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(QString::fromUtf8("Grille de notation par critères"));
+    dialog.resize(980, 580);
+    auto *racine = new QVBoxLayout(&dialog);
+    racine->setSpacing(12);
+
+    auto *titre = new QLabel(QString::fromUtf8("🎯  Grille de notation par critères"));
+    titre->setProperty("role", "sectionTitle");
+    auto *explication = new QLabel(QString::fromUtf8(
+        "Notez chaque critère de 0 à 10. La note sur 20 est la moyenne pondérée par les coefficients. "
+        "Le radar montre les points forts et les points faibles du projet."));
+    explication->setProperty("role", "muted");
+    explication->setWordWrap(true);
+    racine->addWidget(titre);
+    racine->addWidget(explication);
+
+    auto *centre = new QHBoxLayout;
+    centre->setSpacing(20);
+    racine->addLayout(centre, 1);
+
+    // ----- Partie gauche : curseurs + coefficients -----
+    const QString styleCurseur = evalStyle(
+        "QSlider::groove:horizontal { height:6px; background:#15283B; border-radius:3px; }"
+        "QSlider::sub-page:horizontal { background:#18D9EF; border-radius:3px; }"
+        "QSlider::handle:horizontal { background:#18D9EF; width:16px; margin:-6px 0; border-radius:8px; }");
+    const QString styleCoef = evalStyle(
+        "QSpinBox { background:#091522; border:1px solid #243A52; border-radius:6px; padding:4px;"
+        " color:#FFFFFF; min-width:52px; }");
+
+    auto *grille = new QGridLayout;
+    grille->setHorizontalSpacing(14);
+    grille->setVerticalSpacing(14);
+    const QStringList entetes = {QString::fromUtf8("Critère"), "Note", "", "Coefficient"};
+    for (int c = 0; c < entetes.size(); ++c) {
+        auto *e = new QLabel(entetes[c]);
+        e->setStyleSheet(evalStyle("color:#18D9EF; font-weight:bold;"));
+        grille->addWidget(e, 0, c);
+    }
+
+    QVector<QSlider *>  curseurs;
+    QVector<QLabel *>   valeurs;
+    QVector<QSpinBox *> coefficients;
+    for (int i = 0; i < n; ++i) {
+        auto *libelle = new QLabel(criteres[i].icone + "  " + criteres[i].nom);
+        libelle->setStyleSheet("font-weight:bold;");
+
+        auto *curseur = new QSlider(Qt::Horizontal);
+        curseur->setRange(0, 10);
+        curseur->setPageStep(1);
+        curseur->setValue(m_grilleNotes[i]);
+        curseur->setMinimumWidth(220);
+        curseur->setStyleSheet(styleCurseur);
+
+        auto *valeur = new QLabel;
+        valeur->setMinimumWidth(50);
+
+        auto *coef = new QSpinBox;
+        coef->setRange(1, 5);
+        coef->setPrefix(QString::fromUtf8("× "));
+        coef->setValue(m_grilleCoefs[i]);
+        coef->setStyleSheet(styleCoef);
+
+        grille->addWidget(libelle, i + 1, 0);
+        grille->addWidget(curseur, i + 1, 1);
+        grille->addWidget(valeur,  i + 1, 2);
+        grille->addWidget(coef,    i + 1, 3);
+        curseurs << curseur;
+        valeurs << valeur;
+        coefficients << coef;
+    }
+
+    // Résultat : note, étoiles, remarque générée
+    auto *lblNote = new QLabel;
+    auto *lblEtoiles = new QLabel;
+    lblEtoiles->setProperty("role", "stars");
+    auto *lblRemarque = new QLabel;
+    lblRemarque->setWordWrap(true);
+    lblRemarque->setStyleSheet(evalStyle("color:#DCE7F4; font-style:italic;"));
+
+    auto *ligneNote = new QHBoxLayout;
+    ligneNote->addWidget(lblNote);
+    ligneNote->addSpacing(12);
+    ligneNote->addWidget(lblEtoiles);
+    ligneNote->addStretch();
+
+    auto *gauche = new QVBoxLayout;
+    gauche->addLayout(grille);
+    gauche->addSpacing(10);
+    gauche->addLayout(ligneNote);
+    gauche->addWidget(lblRemarque);
+    gauche->addStretch();
+    centre->addLayout(gauche, 1);
+
+    // ----- Partie droite : graphique radar (QPolarChart) -----
+    const QColor accent(m_modeClair ? "#0A9FB3" : "#18D9EF");
+    const QColor texte(m_modeClair ? "#243447" : "#DCE7F4");
+    const QColor grilleCouleur(m_modeClair ? "#D3DDE8" : "#1C3045");
+
+    auto *chart = new QPolarChart;
+    chart->legend()->hide();
+    chart->setBackgroundVisible(false);
+    chart->setMargins(QMargins(0, 0, 0, 0));
+
+    auto *contour = new QLineSeries;
+    auto *zone = new QAreaSeries(contour);
+    QColor remplissage = accent;
+    remplissage.setAlpha(70);
+    zone->setBrush(remplissage);
+    zone->setPen(QPen(accent, 2));
+    chart->addSeries(zone);
+
+    auto *axeAngle = new QCategoryAxis;                      // un rayon par critère
+    axeAngle->setRange(0, n);
+    axeAngle->setLabelsPosition(QCategoryAxis::AxisLabelsPositionOnValue);
+    for (int i = 0; i < n; ++i)
+        axeAngle->append(criteres[i].nom, i);
+    axeAngle->setLabelsColor(texte);
+    axeAngle->setGridLineColor(grilleCouleur);
+    axeAngle->setLinePenColor(grilleCouleur);
+
+    auto *axeRayon = new QValueAxis;                         // 0 au centre, 10 au bord
+    axeRayon->setRange(0, 10);
+    axeRayon->setTickCount(6);
+    axeRayon->setLabelFormat("%d");
+    axeRayon->setLabelsColor(texte);
+    axeRayon->setGridLineColor(grilleCouleur);
+    axeRayon->setLinePenColor(grilleCouleur);
+
+    chart->addAxis(axeAngle, QPolarChart::PolarOrientationAngular);
+    chart->addAxis(axeRayon, QPolarChart::PolarOrientationRadial);
+    zone->attachAxis(axeAngle);
+    zone->attachAxis(axeRayon);
+
+    auto *radar = new ChartView;
+    radar->setChart(chart);
+    radar->setMinimumSize(380, 380);
+    centre->addWidget(radar, 1);
+
+    // ----- Boutons -----
+    auto *btnCharger  = new QPushButton(QString::fromUtf8("📂 Charger un modèle"));
+    auto *btnSauver   = new QPushButton(QString::fromUtf8("💾 Enregistrer le modèle"));
+    auto *btnAnnuler  = new QPushButton("Annuler");
+    auto *btnUtiliser = new QPushButton(QString::fromUtf8("Utiliser cette note"));
+    btnCharger->setProperty("role", "secondary");
+    btnSauver->setProperty("role", "secondary");
+    btnAnnuler->setProperty("role", "secondary");
+    btnUtiliser->setProperty("role", "primary");
+    auto *bas = new QHBoxLayout;
+    bas->addWidget(btnCharger);
+    bas->addWidget(btnSauver);
+    bas->addStretch();
+    bas->addWidget(btnAnnuler);
+    bas->addWidget(btnUtiliser);
+    racine->addLayout(bas);
+
+    // ----- Mise à jour en direct (signal valueChanged -> calcul -> affichage) -----
+    auto lireNotes = [&curseurs] {
+        QVector<int> v;
+        for (QSlider *s : curseurs) v << s->value();
+        return v;
+    };
+    auto lireCoefs = [&coefficients] {
+        QVector<int> v;
+        for (QSpinBox *s : coefficients) v << s->value();
+        return v;
+    };
+    auto mettreAJour = [&] {
+        const QVector<int> notes = lireNotes();
+        const double note = noteGrille(notes, lireCoefs());
+        for (int i = 0; i < n; ++i)
+            valeurs[i]->setText(QString("%1 / 10").arg(notes[i]));
+
+        lblNote->setText(QString::number(note, 'f', 1) + " / 20");
+        lblNote->setStyleSheet(evalStyle(QString("color:%1; font-size:32px; font-weight:bold;")
+                                   .arg(note < EvaluationModel::SEUIL_ALERTE ? "#FF8C99" : "#18D9EF")));
+        lblEtoiles->setText(EvaluationModel::etoiles(note));
+        lblRemarque->setText(remarqueGrille(notes));
+
+        contour->clear();                                     // polygone fermé du radar
+        for (int i = 0; i < n; ++i)
+            contour->append(i, notes[i]);
+        contour->append(n, notes[0]);
+    };
+    for (QSlider *s : curseurs)
+        connect(s, &QSlider::valueChanged, &dialog, mettreAJour);
+    for (QSpinBox *s : coefficients)
+        connect(s, QOverload<int>::of(&QSpinBox::valueChanged), &dialog, mettreAJour);
+    mettreAJour();
+
+    // ----- Modèle JSON : enregistrer -----
+    connect(btnSauver, &QPushButton::clicked, &dialog, [&] {
+        const QString dossier = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        QString chemin = QFileDialog::getSaveFileName(&dialog, QString::fromUtf8("Enregistrer le modèle de grille"),
+                                                      QDir(dossier).filePath("grille_notation.json"),
+                                                      QString::fromUtf8("Modèle de grille (*.json)"));
+        if (chemin.isEmpty())
+            return;
+        if (!chemin.endsWith(".json", Qt::CaseInsensitive))
+            chemin += ".json";
+
+        QJsonArray liste;
+        for (int i = 0; i < n; ++i) {
+            QJsonObject critere;
+            critere["critere"]     = criteres[i].nom;
+            critere["coefficient"] = coefficients[i]->value();
+            critere["note"]        = curseurs[i]->value();
+            liste.append(critere);
+        }
+        QJsonObject document;
+        document["application"] = "Devena";
+        document["criteres"]    = liste;
+
+        QFile fichier(chemin);
+        if (!fichier.open(QIODevice::WriteOnly)) {
+            QMessageBox::critical(&dialog, "Grille", QString::fromUtf8("Impossible d'écrire le fichier."));
+            return;
+        }
+        fichier.write(QJsonDocument(document).toJson(QJsonDocument::Indented));
+        QMessageBox::information(&dialog, "Grille", QString::fromUtf8("Modèle enregistré :\n") + chemin);
+    });
+
+    // ----- Modèle JSON : charger -----
+    connect(btnCharger, &QPushButton::clicked, &dialog, [&] {
+        const QString dossier = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        const QString chemin = QFileDialog::getOpenFileName(&dialog, QString::fromUtf8("Charger un modèle de grille"),
+                                                            dossier, QString::fromUtf8("Modèle de grille (*.json)"));
+        if (chemin.isEmpty())
+            return;
+
+        QFile fichier(chemin);
+        if (!fichier.open(QIODevice::ReadOnly)) {
+            QMessageBox::critical(&dialog, "Grille", QString::fromUtf8("Impossible de lire le fichier."));
+            return;
+        }
+        QJsonParseError erreur;
+        const QJsonDocument document = QJsonDocument::fromJson(fichier.readAll(), &erreur);
+        if (erreur.error != QJsonParseError::NoError || !document.object().contains("criteres")) {
+            QMessageBox::critical(&dialog, "Grille", QString::fromUtf8("Ce fichier n'est pas un modèle de grille valide."));
+            return;
+        }
+        for (const QJsonValue &valeur : document.object()["criteres"].toArray()) {
+            const QJsonObject critere = valeur.toObject();
+            for (int i = 0; i < n; ++i)
+                if (criteres[i].nom == critere["critere"].toString()) {
+                    coefficients[i]->setValue(critere["coefficient"].toInt(criteres[i].coefficient));
+                    curseurs[i]->setValue(critere["note"].toInt(curseurs[i]->value()));
+                }
+        }
+    });
+
+    connect(btnAnnuler,  &QPushButton::clicked, &dialog, &QDialog::reject);
+    connect(btnUtiliser, &QPushButton::clicked, &dialog, &QDialog::accept);
+
+    const bool utiliser = (dialog.exec() == QDialog::Accepted);
+
+    // On garde les valeurs pour la prochaine ouverture (même si on annule)
+    m_grilleNotes = lireNotes();
+    m_grilleCoefs = lireCoefs();
+
+    if (!utiliser)
+        return;
+
+    // Remplir le formulaire : note + remarque (le jury peut encore modifier avant d'enregistrer)
+    ui->dsbNote->setValue(noteGrille(m_grilleNotes, m_grilleCoefs));
+    const QString remarque = remarqueGrille(m_grilleNotes);
+    if (ui->teRemarque->toPlainText().trimmed().isEmpty()
+        || QMessageBox::question(this, "Grille",
+               QString::fromUtf8("Remplacer la remarque actuelle par la remarque générée ?\n\n") + remarque)
+           == QMessageBox::Yes)
+        ui->teRemarque->setPlainText(remarque);
+}
+
+
+// ===========================================================================
+//  SCÉNARIO ARDUINO « CLAVIER DU JURY »
+//  Input  (Arduino -> Qt) : le jury tape au clavier 4x4 son code employé,
+//                           le numéro de l'évaluation puis la note.
+//  Traitement (Qt + base) : SELECT EMPLOYES / GERER / EVALUATION, puis
+//                           UPDATE EVALUATION SET NOTE (classe Evaluation).
+//  Output (Qt -> Arduino) : OK / ERR à chaque étape, puis BLEU (note >= 10)
+//                           ou ROUGE (note < 10) pour allumer la bonne LED.
+//
+//  Messages reçus de l'Arduino : PRET, ETAPE:n, SAISIE:xx, EMP:xxx, EVA:xx, NOTE:xx.x, ANNULER
+//  Messages envoyés à l'Arduino : OK, ERR, BLEU, ROUGE (une ligne chacun)
+// ===========================================================================
+namespace {
+const QString JURY_VERT  = QStringLiteral("#67F0B5");   // couleurs du thème sombre (versClair les adapte)
+const QString JURY_ROUGE = QStringLiteral("#FF8C99");
+const QString JURY_BLEU  = QStringLiteral("#18D9EF");
+const QString JURY_GRIS  = QStringLiteral("#7D8BA3");
+}
+
+void MainWindow::ouvrirClavierJury()
+{
+    // La fenêtre existe déjà : on la remet au premier plan
+    if (m_dialogJury) {
+        m_dialogJury->show();
+        m_dialogJury->raise();
+        m_dialogJury->activateWindow();
+        if (!m_arduino.getserial()->isOpen())
+            connecterArduinoJury();
+        return;
+    }
+
+    auto *dialog = new QDialog(this);
+    m_dialogJury = dialog;
+    dialog->setWindowTitle(QString::fromUtf8("Clavier du jury (Arduino)"));
+    dialog->resize(820, 640);
+    auto *v = new QVBoxLayout(dialog);
+    v->setSpacing(10);
+
+    auto *titre = new QLabel(QString::fromUtf8("⌨  Clavier du jury (Arduino)"));
+    titre->setProperty("role", "sectionTitle");
+    auto *explication = new QLabel(QString::fromUtf8(
+        "Le jury saisit sur le clavier de l'Arduino : 1) son code employé, 2) le numéro de l'évaluation, "
+        "3) la note sur 20. Chaque saisie est vérifiée dans la base (EMPLOYES, GERER, EVALUATION), "
+        "puis la note est enregistrée (UPDATE). L'Arduino allume la LED bleue si la note est ≥ 10, "
+        "la LED rouge sinon. Touche A : rechercher une évaluation par son numéro (ex. A 8 # → EV08) "
+        "et afficher son jury et sa note."));
+    explication->setProperty("role", "muted");
+    explication->setWordWrap(true);
+    v->addWidget(titre);
+    v->addWidget(explication);
+
+    // ----- État de la connexion + bouton Connecter / Déconnecter -----
+    auto *ligneConnexion = new QHBoxLayout;
+    m_lblJuryConnexion = new QLabel;
+    m_btnJuryConnexion = new QPushButton;
+    m_btnJuryConnexion->setProperty("role", "secondary");
+    m_btnJuryConnexion->setCursor(Qt::PointingHandCursor);
+    ligneConnexion->addWidget(m_lblJuryConnexion);
+    ligneConnexion->addStretch();
+    ligneConnexion->addWidget(m_btnJuryConnexion);
+    v->addLayout(ligneConnexion);
+    connect(m_btnJuryConnexion, &QPushButton::clicked, this, &MainWindow::connecterArduinoJury);
+
+    // ----- Les 3 étapes (cartes) -----
+    const QStringList titresEtapes = {QString::fromUtf8("1 · Code employé"),
+                                      QString::fromUtf8("2 · Évaluation"),
+                                      QString::fromUtf8("3 · Note /20")};
+    auto *ligneEtapes = new QHBoxLayout;
+    for (int i = 0; i < 3; ++i) {
+        auto *carte = new QFrame;
+        carte->setObjectName(QString("carteJury%1").arg(i));
+        auto *vc = new QVBoxLayout(carte);
+        auto *t = new QLabel(titresEtapes[i]);
+        t->setStyleSheet(evalStyle("color:#7D8BA3; font-size:12px; font-weight:bold; background:transparent;"));
+        m_valeursJury[i] = new QLabel(QString::fromUtf8("—"));
+        m_valeursJury[i]->setWordWrap(true);
+        m_valeursJury[i]->setStyleSheet(evalStyle("color:#DCE7F4; font-size:14px; background:transparent;"));
+        vc->addWidget(t);
+        vc->addWidget(m_valeursJury[i]);
+        vc->addStretch();
+        carte->setMinimumHeight(110);
+        m_cartesJury[i] = carte;
+        ligneEtapes->addWidget(carte, 1);
+    }
+    v->addLayout(ligneEtapes);
+
+    // ----- Saisie en cours (chiffres tapés sur le clavier, en direct) -----
+    m_lblJurySaisie = new QLabel(QString::fromUtf8("—"));
+    m_lblJurySaisie->setAlignment(Qt::AlignCenter);
+    m_lblJurySaisie->setMinimumHeight(70);
+    m_lblJurySaisie->setStyleSheet(evalStyle(
+        "background:#030914; border:1px solid #1C3045; border-radius:12px;"
+        "color:#FFFFFF; font-size:34px; font-weight:bold; letter-spacing:4px;"));
+    v->addWidget(m_lblJurySaisie);
+
+    // ----- Résultat de la dernière note -----
+    m_lblJuryResultat = new QLabel;
+    m_lblJuryResultat->setAlignment(Qt::AlignCenter);
+    m_lblJuryResultat->setStyleSheet(evalStyle("color:#DCE7F4; font-size:16px; font-weight:bold;"));
+    v->addWidget(m_lblJuryResultat);
+
+    auto *touches = new QLabel(QString::fromUtf8(
+        "Touches :  0-9 chiffres   ·   *  virgule (note)   ·   #  valider   ·   C  effacer   ·   D  annuler tout   ·   A  rechercher"));
+    touches->setProperty("role", "muted");
+    touches->setAlignment(Qt::AlignCenter);
+    v->addWidget(touches);
+
+    // ----- Journal des échanges Arduino <-> Qt -----
+    m_journalJury = new QListWidget;
+    m_journalJury->setFocusPolicy(Qt::NoFocus);
+    m_journalJury->setStyleSheet(evalStyle(
+        "QListWidget { background:#030914; border:1px solid #1C3045; border-radius:10px; color:#DCE7F4; }"));
+    v->addWidget(m_journalJury, 1);
+
+    auto *btnFermer = new QPushButton("Fermer");
+    btnFermer->setProperty("role", "secondary");
+    auto *bas = new QHBoxLayout;
+    bas->addStretch();
+    bas->addWidget(btnFermer);
+    v->addLayout(bas);
+    connect(btnFermer, &QPushButton::clicked, dialog, &QDialog::close);
+
+    // Fermer la fenêtre libère le port COM (l'Arduino IDE peut à nouveau l'utiliser)
+    connect(dialog, &QDialog::finished, this, [this] {
+        m_arduino.close_arduino();
+        m_bufferArduino.clear();
+    });
+
+    reinitialiserJury();
+    dialog->show();                     // non modale : on peut continuer à utiliser l'application
+    connecterArduinoJury();
+}
+
+// Connecter (ou déconnecter) la carte
+void MainWindow::connecterArduinoJury()
+{
+    if (!m_dialogJury)
+        return;
+
+    auto afficherEtat = [this](bool connecte, const QString &texte) {
+        m_lblJuryConnexion->setText(texte);
+        m_lblJuryConnexion->setStyleSheet(evalStyle(QString("color:%1; font-weight:bold;")
+                                                    .arg(connecte ? JURY_VERT : JURY_ROUGE)));
+        m_btnJuryConnexion->setText(connecte ? QString::fromUtf8("Déconnecter")
+                                             : QString::fromUtf8("🔌 Connecter l'Arduino"));
+    };
+
+    if (m_arduino.getserial()->isOpen()) {           // déjà connectée : on déconnecte
+        m_arduino.close_arduino();
+        afficherEtat(false, QString::fromUtf8("● Arduino déconnectée"));
+        journalJury(QString::fromUtf8("Port série fermé."), JURY_GRIS);
+        return;
+    }
+
+    m_bufferArduino.clear();
+    switch (m_arduino.connect_arduino()) {
+    case 0:
+        afficherEtat(true, QString::fromUtf8("● Arduino connectée (%1)").arg(m_arduino.getarduino_port_name()));
+        journalJury(QString::fromUtf8("Connexion à l'Arduino sur %1 (9600 bauds). La carte redémarre…")
+                        .arg(m_arduino.getarduino_port_name()), JURY_VERT);
+        break;
+    case 1:
+        afficherEtat(false, QString::fromUtf8("● Port %1 occupé").arg(m_arduino.getarduino_port_name()));
+        journalJury(QString::fromUtf8("Port occupé : ferme le Moniteur série de l'Arduino IDE puis clique sur Connecter."),
+                    JURY_ROUGE);
+        break;
+    default:
+        afficherEtat(false, QString::fromUtf8("● Arduino non trouvée"));
+        journalJury(QString::fromUtf8("Aucune carte Arduino trouvée : vérifie le câble USB puis clique sur Connecter."),
+                    JURY_ROUGE);
+        break;
+    }
+}
+
+// Slot appelé par le signal readyRead() : on découpe les données reçues ligne par ligne
+void MainWindow::lectureArduinoJury()
+{
+    m_bufferArduino += m_arduino.read_from_arduino();
+
+    int fin = m_bufferArduino.indexOf('\n');
+    while (fin >= 0) {
+        const QString ligne = QString::fromLatin1(m_bufferArduino.left(fin)).trimmed();
+        m_bufferArduino.remove(0, fin + 1);
+        qDebug() << "Arduino ->" << ligne;                       // visible dans « Sortie de l'application »
+        if (!ligne.isEmpty())
+            traiterMessageJury(ligne);
+        fin = m_bufferArduino.indexOf('\n');
+    }
+}
+
+void MainWindow::repondreArduinoJury(const QByteArray &reponse)
+{
+    m_arduino.write_to_arduino(reponse + "\n");
+}
+
+// Un message complet de l'Arduino (ex. « EMP:001 »)
+void MainWindow::traiterMessageJury(const QString &ligne)
+{
+    if (!m_dialogJury)
+        return;
+
+    const int separateur = ligne.indexOf(':');
+    const QString cle    = separateur < 0 ? ligne : ligne.left(separateur);
+    const QString valeur = separateur < 0 ? QString() : ligne.mid(separateur + 1).trimmed();
+
+    // ----- Messages d'information -----
+    if (cle == "PRET") {
+        journalJury(QString::fromUtf8("Arduino prête : le jury peut taper son code employé puis #."), JURY_VERT);
+        return;
+    }
+    if (cle == "ETAPE") {
+        majEtapeJury(valeur.toInt());
+        if (valeur.toInt() == 5) {                               // touche A : mode recherche
+            m_lblJuryResultat->setText(QString::fromUtf8("🔍 Recherche : tape le numéro de l'évaluation puis #"));
+            m_lblJuryResultat->setStyleSheet(evalStyle(QString("color:%1; font-size:16px; font-weight:bold;")
+                                                       .arg(JURY_BLEU)));
+        }
+        return;
+    }
+    if (cle == "SAISIE") {
+        m_lblJurySaisie->setText(valeur.isEmpty() ? QString::fromUtf8("—") : valeur);
+        return;
+    }
+    if (cle == "ANNULER") {
+        reinitialiserJury();
+        journalJury(QString::fromUtf8("Saisie annulée par le jury (touche D)."), JURY_GRIS);
+        return;
+    }
+
+    // ----- Recherche (touche A) : SELECT de l'évaluation + jointure avec EQUIPES -----
+    if (cle == "CHERCHE") {
+        const QString idEvaluation = Evaluation::idEvaluationDepuisClavier(valeur);
+        Evaluation evaluation;
+        if (!evaluation.chargerParId(idEvaluation)) {
+            m_lblJuryResultat->setText(QString::fromUtf8("❌ %1 introuvable").arg(idEvaluation));
+            m_lblJuryResultat->setStyleSheet(evalStyle(QString("color:%1; font-size:16px; font-weight:bold;")
+                                                       .arg(JURY_ROUGE)));
+            journalJury(QString::fromUtf8("Recherche : %1 introuvable dans la table EVALUATION.").arg(idEvaluation),
+                        JURY_ROUGE);
+            repondreArduinoJury("ERR");
+            return;
+        }
+
+        const double note       = evaluation.getNote();
+        const bool reussie      = note >= EvaluationModel::SEUIL_ALERTE;
+        const QStringList equipes = Evaluation::equipesDuJury(idEvaluation);
+        const QString nom  = evaluation.getNom().trimmed().isEmpty()  ? QString::fromUtf8("—") : evaluation.getNom();
+        const QString type = evaluation.getType().trimmed().isEmpty() ? QString::fromUtf8("—") : evaluation.getType();
+
+        repondreArduinoJury(reussie ? "BLEU" : "ROUGE");          // Qt -> Arduino : LED selon la note
+
+        m_lblJuryResultat->setText(QString::fromUtf8("🔍 %1 · %2 · %3  →  %4/20  (LED %5)")
+                                       .arg(idEvaluation, nom, type).arg(note)
+                                       .arg(QString(reussie ? "bleue" : "rouge")));
+        m_lblJuryResultat->setStyleSheet(evalStyle(QString("color:%1; font-size:16px; font-weight:bold;")
+                                                   .arg(reussie ? JURY_BLEU : JURY_ROUGE)));
+        journalJury(QString::fromUtf8("Recherche %1 : « %2 », type %3, note %4/20, %5 équipe(s)%6.")
+                        .arg(idEvaluation, nom, type).arg(note).arg(equipes.size())
+                        .arg(equipes.isEmpty() ? QString() : QString(" : ") + equipes.join(", ")),
+                    reussie ? JURY_BLEU : JURY_ROUGE);
+
+        // On sélectionne la ligne dans le tableau de la page Évaluation
+        QAbstractItemModel *modele = ui->tableEvaluations->model();
+        for (int ligne = 0; modele && ligne < modele->rowCount(); ++ligne)
+            if (modele->index(ligne, Evaluation::COL_ID).data(Qt::UserRole).toString() == idEvaluation) {
+                ui->tableEvaluations->selectRow(ligne);
+                ui->tableEvaluations->scrollTo(modele->index(ligne, 0));
+                break;
+            }
+        return;
+    }
+
+    // ----- Étape 1 : code employé -----
+    if (cle == "EMP") {
+        reinitialiserJury();
+        QString idEmploye, nomComplet;
+        if (!Evaluation::trouverEmploye(valeur, idEmploye, nomComplet)) {
+            m_valeursJury[0]->setText(QString::fromUtf8("❌ %1 introuvable").arg(valeur));
+            journalJury(QString::fromUtf8("Employé « %1 » introuvable dans la table EMPLOYES.").arg(valeur), JURY_ROUGE);
+            repondreArduinoJury("ERR");
+            return;
+        }
+        const QStringList evaluations = Evaluation::evaluationsDuJury(idEmploye);
+        if (evaluations.isEmpty()) {
+            m_valeursJury[0]->setText(QString::fromUtf8("❌ %1 · %2\nn'est jury d'aucune évaluation")
+                                          .arg(idEmploye, nomComplet));
+            journalJury(QString::fromUtf8("%1 (%2) n'est relié à aucune évaluation (GERER / POSTE).")
+                            .arg(nomComplet, idEmploye), JURY_ROUGE);
+            repondreArduinoJury("ERR");
+            return;
+        }
+        m_juryIdEmploye  = idEmploye;
+        m_juryNomEmploye = nomComplet;
+        m_valeursJury[0]->setText(QString::fromUtf8("✅ %1 · %2\nJury de : %3")
+                                      .arg(idEmploye, nomComplet, evaluations.join(", ")));
+        journalJury(QString::fromUtf8("Employé %1 (%2) reconnu. Évaluations autorisées : %3.")
+                        .arg(idEmploye, nomComplet, evaluations.join(", ")), JURY_VERT);
+        repondreArduinoJury("OK");
+        return;
+    }
+
+    // ----- Étape 2 : numéro de l'évaluation -----
+    if (cle == "EVA") {
+        const QString idEvaluation = Evaluation::idEvaluationDepuisClavier(valeur);
+        Evaluation evaluation;
+        if (m_juryIdEmploye.isEmpty()) {
+            journalJury(QString::fromUtf8("Il faut d'abord saisir le code employé."), JURY_ROUGE);
+            repondreArduinoJury("ERR");
+            return;
+        }
+        if (!evaluation.chargerParId(idEvaluation)) {
+            m_valeursJury[1]->setText(QString::fromUtf8("❌ %1 introuvable").arg(idEvaluation));
+            journalJury(QString::fromUtf8("Évaluation %1 introuvable dans la table EVALUATION.").arg(idEvaluation),
+                        JURY_ROUGE);
+            repondreArduinoJury("ERR");
+            return;
+        }
+        if (!Evaluation::evaluationsDuJury(m_juryIdEmploye).contains(idEvaluation, Qt::CaseInsensitive)) {
+            m_valeursJury[1]->setText(QString::fromUtf8("❌ %1 : non autorisé").arg(idEvaluation));
+            journalJury(QString::fromUtf8("%1 n'est pas jury de l'évaluation %2.")
+                            .arg(m_juryNomEmploye, idEvaluation), JURY_ROUGE);
+            repondreArduinoJury("ERR");
+            return;
+        }
+        m_juryIdEvaluation = idEvaluation;
+        const QString libelle = evaluation.getNom().trimmed().isEmpty()
+                                    ? QString::fromUtf8("Jury %1").arg(evaluation.getType())
+                                    : evaluation.getNom();
+        m_valeursJury[1]->setText(QString::fromUtf8("✅ %1 · %2\nNote actuelle : %3/20")
+                                      .arg(idEvaluation, libelle).arg(evaluation.getNote()));
+        journalJury(QString::fromUtf8("Évaluation %1 (%2) sélectionnée.").arg(idEvaluation, libelle), JURY_VERT);
+        repondreArduinoJury("OK");
+        return;
+    }
+
+    // ----- Étape 3 : la note -> UPDATE dans la base -> LED -----
+    if (cle == "NOTE") {
+        if (m_juryIdEvaluation.isEmpty()) {
+            journalJury(QString::fromUtf8("Il faut d'abord choisir l'évaluation."), JURY_ROUGE);
+            repondreArduinoJury("ERR");
+            return;
+        }
+        bool conversionOk = false;
+        const double note = valeur.toDouble(&conversionOk);      // le point vient de la touche *
+        if (!conversionOk || note < 0.0 || note > Evaluation::NOTE_MAX) {
+            m_valeursJury[2]->setText(QString::fromUtf8("❌ %1 : note invalide").arg(valeur));
+            journalJury(QString::fromUtf8("Note « %1 » invalide : elle doit être entre 0 et 20.").arg(valeur),
+                        JURY_ROUGE);
+            repondreArduinoJury("ERR");
+            return;
+        }
+        if (!Evaluation::enregistrerNoteJury(m_juryIdEvaluation, note)) {
+            m_valeursJury[2]->setText(QString::fromUtf8("❌ non enregistrée"));
+            journalJury(QString::fromUtf8("Note non enregistrée : %1").arg(Evaluation::derniereErreur()), JURY_ROUGE);
+            repondreArduinoJury("ERR");
+            return;
+        }
+
+        const bool reussie = note >= EvaluationModel::SEUIL_ALERTE;
+        repondreArduinoJury(reussie ? "BLEU" : "ROUGE");          // Qt -> Arduino : quelle LED allumer
+
+        m_valeursJury[2]->setText(QString::fromUtf8("✅ %1/20").arg(note));
+        m_lblJuryResultat->setText(QString::fromUtf8("%1  %2/20 enregistrée pour %3 par %4  →  LED %5")
+                                       .arg(QString::fromUtf8(reussie ? "🔵" : "🔴")).arg(note)
+                                       .arg(m_juryIdEvaluation, m_juryNomEmploye,
+                                            QString(reussie ? "bleue" : "rouge")));
+        m_lblJuryResultat->setStyleSheet(evalStyle(QString("color:%1; font-size:16px; font-weight:bold;")
+                                                   .arg(reussie ? JURY_BLEU : JURY_ROUGE)));
+        journalJury(QString::fromUtf8("UPDATE EVALUATION : %1 = %2/20 (jury %3). LED %4 allumée.")
+                        .arg(m_juryIdEvaluation).arg(note)
+                        .arg(m_juryNomEmploye, QString(reussie ? "bleue" : "rouge")),
+                    reussie ? JURY_BLEU : JURY_ROUGE);
+
+        actualiserEvaluations();                                  // tableau, alertes, statistiques à jour
+        m_juryIdEmploye.clear();                                  // prêt pour le jury suivant
+        m_juryNomEmploye.clear();
+        m_juryIdEvaluation.clear();
+        return;
+    }
+
+    journalJury(QString::fromUtf8("Message inconnu reçu : %1").arg(ligne), JURY_GRIS);
+}
+
+// Met en évidence la carte de l'étape en cours (1, 2 ou 3)
+void MainWindow::majEtapeJury(int etape)
+{
+    for (int i = 0; i < 3; ++i) {
+        if (!m_cartesJury[i])
+            continue;
+        const bool active = (i == etape - 1);
+        m_cartesJury[i]->setStyleSheet(evalStyle(QString(
+            "QFrame#carteJury%1 { background:#091522; border:%2 solid %3; border-radius:12px; }")
+            .arg(i).arg(active ? QString("2px") : QString("1px"))
+            .arg(active ? QString("#18D9EF") : QString("#1C3045"))));
+    }
+    if (m_lblJurySaisie)
+        m_lblJurySaisie->setText(QString::fromUtf8("—"));
+}
+
+// Remet la fenêtre à zéro (nouvelle saisie)
+void MainWindow::reinitialiserJury()
+{
+    m_juryIdEmploye.clear();
+    m_juryNomEmploye.clear();
+    m_juryIdEvaluation.clear();
+    for (QLabel *l : m_valeursJury)
+        if (l)
+            l->setText(QString::fromUtf8("—"));
+    majEtapeJury(1);
+}
+
+// Une ligne du journal : heure + texte en couleur
+void MainWindow::journalJury(const QString &texte, const QString &couleur)
+{
+    if (!m_journalJury)
+        return;
+    auto *item = new QListWidgetItem(QTime::currentTime().toString("HH:mm:ss") + "   " + texte);
+    item->setForeground(QColor(m_modeClair ? Theme::versClair(couleur) : couleur));
+    m_journalJury->addItem(item);
+    m_journalJury->scrollToBottom();
 }
 
 // =============================================================================

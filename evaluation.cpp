@@ -11,6 +11,7 @@
 #include <QBrush>
 #include <utility>
 #include <cmath>
+#include <algorithm>
 
 
 // ===========================================================================
@@ -441,6 +442,220 @@ QList<LignePodium> Evaluation::podium(int nombre)
     return liste;
 }
 
+// ===========================================================================
+//  Métier « Affectation intelligente » : quel jury pour quelle équipe ?
+//  1) on lit les jurys (EVALUATION) et les équipes (EQUIPES) dans la base
+//  2) on reconnaît le domaine de chaque jury et de chaque équipe (mots-clés)
+//  3) score = compétences de l'équipe qui correspondent au domaine du jury (en %)
+//  4) algorithme glouton avec équilibrage : un jury ne reçoit pas trop d'équipes
+//  5) « Appliquer » : UPDATE EQUIPES SET ID_EVALUATION (dans une transaction)
+//  Aucune table ni colonne ajoutée.
+// ===========================================================================
+namespace {
+
+struct Domaine { QString nom; QStringList motsCles; };
+
+// Mots-clés de chaque domaine (sans accents, en minuscules)
+const QList<Domaine> &domaines()
+{
+    static const QList<Domaine> liste = {
+        {"IA",       {"ia", "intelligence", "python", "data", "donnees", "pytorch", "tensorflow",
+                      "vision", "opencv", "machine", "modeles", "imagerie", "sql"}},
+        {"Web",      {"web", "react", "angular", "javascript", "node", "flutter", "firebase",
+                      "ui", "ux", "html", "css", "java", "spring", "interfaces", "php"}},
+        {"IoT",      {"iot", "arduino", "esp32", "raspberry", "capteurs", "mqtt", "embarque",
+                      "prototypes", "electronique"}},
+        {"Sécurité", {"securite", "cybersecurite", "reseaux", "reseau", "linux", "intrusion",
+                      "risques", "cryptographie"}}
+    };
+    return liste;
+}
+
+// « Données d'entraînement » -> {"donnees", "d", "entrainement"}
+QStringList motsNormalises(const QString &texte)
+{
+    const QString decompose = texte.normalized(QString::NormalizationForm_D);
+    QString propre;
+    for (const QChar c : decompose)
+        if (c.category() != QChar::Mark_NonSpacing)
+            propre += c;
+    static const QRegularExpression separateurs("[^a-z0-9]+");
+    return propre.toLower().split(separateurs, Qt::SkipEmptyParts);
+}
+
+// Nombre de mots du texte qui sont des mots-clés du domaine
+int nbMotsCles(const QStringList &mots, const QStringList &motsCles)
+{
+    int n = 0;
+    for (const QString &m : mots)
+        if (motsCles.contains(m))
+            ++n;
+    return n;
+}
+
+// Domaine d'un jury : on regarde le TYPE, puis le NOM, puis la REMARQUE (« Jury IA : … »)
+int domaineDuJury(const QString &type, const QString &nom, const QString &remarque)
+{
+    for (const QString &source : {type, nom, remarque}) {
+        const QStringList mots = motsNormalises(source);
+        int meilleur = -1, maxi = 0;
+        for (int d = 0; d < domaines().size(); ++d) {
+            const int n = nbMotsCles(mots, domaines()[d].motsCles);
+            if (n > maxi) { maxi = n; meilleur = d; }
+        }
+        if (meilleur >= 0)
+            return meilleur;
+    }
+    return -1;                                   // domaine inconnu
+}
+
+// Score (0 à 100) : part des compétences de l'équipe qui appartiennent au domaine
+int scoreEquipe(const QString &competences, int domaine)
+{
+    const QStringList liste = competences.split(',', Qt::SkipEmptyParts);
+    if (liste.isEmpty() || domaine < 0)
+        return 0;
+    int correspondances = 0;
+    for (const QString &competence : liste)
+        if (nbMotsCles(motsNormalises(competence), domaines()[domaine].motsCles) > 0)
+            ++correspondances;
+    return qRound(100.0 * correspondances / liste.size());
+}
+
+} // namespace
+
+QList<AffectationEquipe> Evaluation::proposerAffectations()
+{
+    QList<AffectationEquipe> resultat;
+
+    // ----- 1) Les jurys (EVALUATION) et leur domaine -----
+    struct Jury { QString id; QString libelle; int domaine; int charge; };
+    QList<Jury> jurys;
+
+    QSqlQuery qJurys;
+    qJurys.prepare("SELECT ID_EVALUATION, NOM, TYPE, REMARQUE FROM EVALUATION ORDER BY ID_EVALUATION");
+    if (!executer(qJurys))
+        return resultat;
+    while (qJurys.next()) {
+        Jury j;
+        j.id      = qJurys.value(0).toString();
+        j.domaine = domaineDuJury(qJurys.value(2).toString(), qJurys.value(1).toString(),
+                                  qJurys.value(3).toString());
+        const QString nom = qJurys.value(1).toString().trimmed();
+        j.libelle = j.id + QString::fromUtf8(" · ")
+                  + (!nom.isEmpty()    ? nom
+                     : j.domaine >= 0  ? "Jury " + domaines()[j.domaine].nom
+                                       : QString::fromUtf8("—"));
+        j.charge  = 0;
+        jurys.append(j);
+    }
+
+    auto libelleJury = [&jurys](const QString &id) {
+        for (const Jury &j : jurys)
+            if (j.id == id)
+                return j.libelle;
+        return id.isEmpty() ? QString::fromUtf8("—") : id;
+    };
+
+    // ----- 2) Les équipes (EQUIPES) et leur meilleur domaine -----
+    QSqlQuery qEquipes;
+    qEquipes.prepare("SELECT ID_EQUIPE, NOM_EQUIPE, COMPETENCES, ID_EVALUATION FROM EQUIPES ORDER BY NOM_EQUIPE");
+    if (!executer(qEquipes))
+        return resultat;
+    QList<int> domaineEquipe;
+    while (qEquipes.next()) {
+        AffectationEquipe a;
+        a.idEquipe    = qEquipes.value(0).toString();
+        a.nomEquipe   = qEquipes.value(1).toString();
+        a.competences = qEquipes.value(2).toString();
+        a.idActuel    = qEquipes.value(3).toString();
+        a.juryActuel  = libelleJury(a.idActuel);
+
+        int meilleur = -1;
+        for (int d = 0; d < domaines().size(); ++d) {
+            const int s = scoreEquipe(a.competences, d);
+            if (s > a.score) { a.score = s; meilleur = d; }
+        }
+        a.domaine = meilleur >= 0 ? domaines()[meilleur].nom : QString();
+        domaineEquipe.append(meilleur);
+        resultat.append(a);
+    }
+
+    // ----- 3) Capacité d'un jury = équipes du domaine ÷ jurys du domaine (arrondi au-dessus) -----
+    QVector<int> capacite(domaines().size(), 0);
+    for (int d = 0; d < domaines().size(); ++d) {
+        int nbEquipes = 0, nbJurys = 0;
+        for (int de : domaineEquipe)  if (de == d) ++nbEquipes;
+        for (const Jury &j : jurys)   if (j.domaine == d) ++nbJurys;
+        capacite[d] = nbJurys > 0 ? (nbEquipes + nbJurys - 1) / nbJurys : 0;
+    }
+
+    // ----- 4) Algorithme glouton : les équipes les plus sûres choisissent d'abord -----
+    QList<int> ordre;
+    for (int i = 0; i < resultat.size(); ++i)
+        ordre.append(i);
+    std::stable_sort(ordre.begin(), ordre.end(),
+                     [&resultat](int a, int b) { return resultat[a].score > resultat[b].score; });
+
+    for (int i : ordre) {
+        AffectationEquipe &a = resultat[i];
+        const int d = domaineEquipe[i];
+
+        a.idPropose = a.idActuel;                        // par défaut : on ne change rien
+        if (d < 0 || a.score == 0)
+            continue;                                    // aucune compétence reconnue
+
+        int choix = -1;
+        // on garde le jury actuel s'il est du bon domaine et pas surchargé
+        for (int k = 0; k < jurys.size(); ++k)
+            if (jurys[k].id == a.idActuel && jurys[k].domaine == d && jurys[k].charge < capacite[d])
+                choix = k;
+        // sinon : le jury du domaine qui a le moins d'équipes
+        if (choix < 0)
+            for (int k = 0; k < jurys.size(); ++k)
+                if (jurys[k].domaine == d && (choix < 0 || jurys[k].charge < jurys[choix].charge))
+                    choix = k;
+        if (choix < 0)
+            continue;                                    // aucun jury de ce domaine
+
+        ++jurys[choix].charge;
+        a.idPropose = jurys[choix].id;
+    }
+
+    for (AffectationEquipe &a : resultat) {
+        a.juryPropose = libelleJury(a.idPropose);
+        a.aChanger    = !a.idPropose.isEmpty() && a.idPropose != a.idActuel;
+    }
+    return resultat;
+}
+
+bool Evaluation::appliquerAffectations(const QList<AffectationEquipe> &liste)
+{
+    // Tout ou rien : si une mise à jour échoue, on annule les autres (rollback)
+    QSqlDatabase db = QSqlDatabase::database();
+    const bool enTransaction = db.transaction();
+
+    for (const AffectationEquipe &a : liste) {
+        if (!a.aChanger)
+            continue;
+        QSqlQuery query;
+        query.prepare("UPDATE EQUIPES SET ID_EVALUATION = :evaluation WHERE ID_EQUIPE = :equipe");
+        query.bindValue(":evaluation", a.idPropose);
+        query.bindValue(":equipe",     a.idEquipe);
+        if (!executer(query)) {
+            if (enTransaction)
+                db.rollback();
+            return false;
+        }
+    }
+    if (enTransaction && !db.commit()) {
+        g_erreur = db.lastError().text();
+        db.rollback();
+        return false;
+    }
+    return true;
+}
+
 QList<ResumeEvaluation> Evaluation::dernieres(int nombre)
 {
     QSqlQuery query;
@@ -448,6 +663,104 @@ QList<ResumeEvaluation> Evaluation::dernieres(int nombre)
     if (!executer(query))
         return {};
     return lireResumes(query, nombre);
+}
+
+// ===========================================================================
+//  SCÉNARIO ARDUINO « CLAVIER DU JURY »
+//  Le jury tape au clavier : code employé -> numéro d'évaluation -> note.
+//  Chaque saisie est vérifiée ici dans la base avant l'enregistrement.
+// ===========================================================================
+
+// Cherche l'employé : le code tapé tel quel (« 001 »), puis complété à 3 chiffres (« 1 » -> « 001 »)
+bool Evaluation::trouverEmploye(const QString &code, QString &idEmploye, QString &nomComplet)
+{
+    const QStringList essais = {code.trimmed(), code.trimmed().rightJustified(3, QChar('0'))};
+    for (const QString &essai : essais) {
+        QSqlQuery query;
+        query.prepare("SELECT ID_EMPLOYE, NOM, PRENOM FROM EMPLOYES WHERE TRIM(ID_EMPLOYE) = :id");
+        query.bindValue(":id", essai);
+        if (executer(query) && query.next()) {
+            idEmploye  = query.value(0).toString().trimmed();
+            nomComplet = (query.value(2).toString().trimmed() + " " + query.value(1).toString().trimmed()).trimmed();
+            return true;
+        }
+    }
+    return false;
+}
+
+// Évaluations que l'employé a le droit de noter :
+//  - association GERER (employé évaluateur de l'évaluation)
+//  - ou colonne EMPLOYES.POSTE qui contient l'identifiant de l'évaluation (ex. « EV01 »)
+QStringList Evaluation::evaluationsDuJury(const QString &idEmploye)
+{
+    QStringList liste;
+
+    QSqlQuery gerer;
+    gerer.prepare("SELECT ID_EVALUATION FROM GERER WHERE TRIM(ID_EMPLOYE) = :id");
+    gerer.bindValue(":id", idEmploye);
+    if (executer(gerer))
+        while (gerer.next()) {
+            const QString ev = gerer.value(0).toString().trimmed().toUpper();
+            if (!ev.isEmpty() && !liste.contains(ev))
+                liste.append(ev);
+        }
+
+    QSqlQuery poste;
+    poste.prepare("SELECT ev.ID_EVALUATION FROM EMPLOYES em, EVALUATION ev "
+                  "WHERE TRIM(em.ID_EMPLOYE) = :id AND UPPER(TRIM(em.POSTE)) = UPPER(ev.ID_EVALUATION)");
+    poste.bindValue(":id", idEmploye);
+    if (executer(poste))
+        while (poste.next()) {
+            const QString ev = poste.value(0).toString().trimmed().toUpper();
+            if (!ev.isEmpty() && !liste.contains(ev))
+                liste.append(ev);
+        }
+
+    liste.sort();
+    return liste;
+}
+
+// Le clavier n'a que des chiffres : « 5 » ou « 05 » -> « EV05 »
+QString Evaluation::idEvaluationDepuisClavier(const QString &chiffres)
+{
+    return QString("EV%1").arg(chiffres.trimmed().toInt(), 2, 10, QChar('0'));
+}
+
+// Enregistre la note saisie au clavier (seule la colonne NOTE change)
+bool Evaluation::enregistrerNoteJury(const QString &idEvaluation, double nouvelleNote)
+{
+    if (nouvelleNote < 0.0 || nouvelleNote > NOTE_MAX) {
+        g_erreur = QObject::tr("La note doit être comprise entre 0 et 20.");
+        return false;
+    }
+
+    QSqlQuery query;
+    query.prepare("UPDATE EVALUATION SET NOTE = :note WHERE ID_EVALUATION = :id");
+    query.bindValue(":note", nouvelleNote);
+    query.bindValue(":id",   idEvaluation);
+    if (!executer(query))
+        return false;
+    if (query.numRowsAffected() == 0) {
+        g_erreur = QObject::tr("Aucune évaluation ne correspond à l'identifiant %1.").arg(idEvaluation);
+        return false;
+    }
+    return true;
+}
+
+// Recherche au clavier (touche A) : noms des équipes notées par ce jury
+// Jointure EQUIPES / EVALUATION grâce à la clé étrangère ID_EVALUATION
+QStringList Evaluation::equipesDuJury(const QString &idEvaluation)
+{
+    QStringList noms;
+    QSqlQuery query;
+    query.prepare("SELECT eq.NOM_EQUIPE FROM EQUIPES eq "
+                  "JOIN EVALUATION ev ON ev.ID_EVALUATION = eq.ID_EVALUATION "
+                  "WHERE ev.ID_EVALUATION = :id ORDER BY eq.NOM_EQUIPE");
+    query.bindValue(":id", idEvaluation);
+    if (executer(query))
+        while (query.next())
+            noms.append(query.value(0).toString().trimmed());
+    return noms;
 }
 
 // ===========================================================================

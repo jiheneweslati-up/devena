@@ -1,4 +1,4 @@
-QT       += core gui widgets sql charts printsupport
+QT       += core gui widgets sql charts printsupport serialport
 
 CONFIG   += c++17
 TARGET    = Devena
@@ -7,16 +7,19 @@ TEMPLATE  = app
 SOURCES += \
     main.cpp \
     connexion.cpp \
-    evaluation.cpp
+    evaluation.cpp \
+    arduino.cpp
 
 HEADERS += \
     header.h \
     connexion.h \
-    evaluation.h
+    evaluation.h \
+    arduino.h
 
 FORMS += \
     mainwindow.ui
 
 DISTFILES += \
     database/devena.sql \
-    README.md
+    README.md \
+    arduino/devena_jury/devena_jury.ino

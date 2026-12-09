@@ -237,16 +237,22 @@ public:
 #include <QImage>
 #include <QTimer>
 #include <QPointer>
+#include <QDialog>
+#include <QVector>
 #include <QPair>
 
 // === Classes métier des modules (une par étudiant) ===
 #include "evaluation.h"
+#include "arduino.h"              // scénario Arduino du module Évaluation
 
 class QButtonGroup;
 class QPushButton;
 class QTableView;
 class QAbstractItemModel;
 class QLayout;
+class QLabel;
+class QFrame;
+class QListWidget;
 class QAction;
 class QMenu;
 
@@ -312,6 +318,11 @@ private slots:
     void ouvrirFlyerGagnants();                    // métier Flyer : affiche du podium
     void tickChronoEvaluation();                   // métier Chrono : appelé chaque seconde par le QTimer
     void basculerModeClairEvaluation();            // bouton « ☀ Mode clair » / « 🌙 Mode sombre »
+    void ouvrirAffectationEquipes();               // métier « Affectation intelligente » des équipes
+    void ouvrirGrilleNotation();                   // métier « Grille de notation par critères » (sans base)
+    void ouvrirClavierJury();                      // scénario Arduino : fenêtre « Clavier du jury »
+    void connecterArduinoJury();                   // bouton Connecter / Déconnecter
+    void lectureArduinoJury();                     // signal readyRead() du port série (Arduino -> Qt)
 
 private:
     Ui::MainWindow *ui;
@@ -359,6 +370,13 @@ private:
     void majAffichageChronoEvaluation();
     void tempsEcouleEvaluation();
 
+    // Scénario Arduino « clavier du jury »
+    void traiterMessageJury(const QString &ligne);
+    void repondreArduinoJury(const QByteArray &reponse);
+    void journalJury(const QString &texte, const QString &couleur);
+    void majEtapeJury(int etape);
+    void reinitialiserJury();
+
     Evaluation          Evtmp;                         // objet de la classe métier (cf. atelier CRUD)
     QString             m_idEvaluationEnEdition;       // vide = ajout, sinon id modifié (ex. EV03)
     QList<QPushButton*> m_ongletsEvaluation;
@@ -366,6 +384,10 @@ private:
     QPushButton        *m_btnModeClair           = nullptr;   // bouton du mode clair
     QMenu              *m_menuFlyer              = nullptr;   // menu du bouton Flyer
     QList<QPair<QPointer<QWidget>, QString>> m_stylesUi;      // styles d'origine du .ui (thème sombre)
+
+    // Métier « Grille de notation » : dernières valeurs utilisées (gardées en mémoire)
+    QVector<int>        m_grilleNotes;                        // note de chaque critère (0 à 10)
+    QVector<int>        m_grilleCoefs;                        // coefficient de chaque critère (1 à 5)
     bool                m_modeClair              = false;     // false = thème sombre (par défaut)
 
     // Métier Chrono
@@ -376,6 +398,21 @@ private:
     static constexpr int DUREE_MODIFICATION = 90;             // 1 min 30 pour une modification
     static constexpr int SEUIL_CHRONO       = 30;             // avertissement à 30 secondes
     static constexpr int COMPTE_FINAL       = 3;              // grands chiffres 3… 2… 1…
+
+    // Scénario Arduino « clavier du jury »
+    Arduino             m_arduino;                            // liaison série avec la carte
+    QByteArray          m_bufferArduino;                      // octets reçus en attente d'une fin de ligne
+    QPointer<QDialog>   m_dialogJury;                         // fenêtre « Clavier du jury » (non modale)
+    QLabel             *m_lblJuryConnexion = nullptr;
+    QPushButton        *m_btnJuryConnexion = nullptr;
+    QFrame             *m_cartesJury[3]    = {nullptr, nullptr, nullptr};   // Employé | Évaluation | Note
+    QLabel             *m_valeursJury[3]   = {nullptr, nullptr, nullptr};
+    QLabel             *m_lblJurySaisie    = nullptr;         // chiffres en cours de saisie
+    QLabel             *m_lblJuryResultat  = nullptr;         // dernière note enregistrée
+    QListWidget        *m_journalJury      = nullptr;         // historique des échanges
+    QString             m_juryIdEmploye;                      // employé accepté (étape 1)
+    QString             m_juryNomEmploye;
+    QString             m_juryIdEvaluation;                   // évaluation acceptée (étape 2)
 };
 
 
