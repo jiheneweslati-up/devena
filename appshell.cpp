@@ -47,34 +47,64 @@
 #include <cmath>
 
 namespace {
-const QString theme = R"(
-QWidget { background:#050B14; color:#F3F6FA; font-family:'Segoe UI'; font-size:13px; }
-QFrame#panel { background:#081522; border:1px solid #1B344B; border-radius:10px; }
-QFrame#loginVisual { background:#081522; border:1px solid #1B344B; border-radius:12px; }
-QFrame#sidebar { background:#030A13; border-right:1px solid #1B344B; }
-QFrame#topBar { background:#050B14; border:0; border-radius:0; }
-QFrame#statCard { background:#081522; border:1px solid #1B344B; border-radius:10px; }
-QFrame#accentCard { background:#081522; border:1px solid #1B344B; border-radius:10px; }
-QLabel#logo { color:#08D5E8; font-size:22px; font-weight:700; }
-QLabel#eyebrow { color:#8FA9C3; font-size:11px; font-weight:700; }
-QLabel#heading { color:#F3F6FA; font-size:28px; font-weight:700; }
-QLabel#subheading { color:#F3F6FA; font-size:16px; font-weight:600; }
-QLabel#muted { color:#4785B8; }
-QLabel#statValue { color:#08D5E8; font-size:22px; font-weight:700; }
-QLabel#statTitle { color:#8FA9C3; font-size:12px; font-weight:600; }
-QLabel#bigGlow { color:#08D5E8; font-size:44px; font-weight:800; }
-QLineEdit { background:#081522; border:1px solid #1B344B; border-radius:9px; padding:10px 12px; color:#F3F6FA; selection-background-color:#0D2637; }
-QLineEdit:focus { border:1px solid #08D5E8; background:#081522; }
-QPushButton { background:#081522; border:1px solid #1B344B; border-radius:9px; padding:9px 14px; color:#F3F6FA; font-weight:600; }
-QPushButton:hover { border-color:#08D5E8; background:#0D2637; }
-QPushButton#primary { background:#08D5E8; color:#030A13; border:1px solid #08D5E8; font-weight:700; }
-QPushButton#primary:hover { background:#38e8f5; }
-QPushButton#navButton { text-align:left; background:transparent; border:1px solid transparent; color:#8FA9C3; padding:11px 14px; border-radius:9px; }
-QPushButton#navButton:hover { background:#0D2637; color:#F3F6FA; border-color:#1B344B; }
-QPushButton#navActive { text-align:left; background:#092B3A; border:1px solid #08D5E8; color:#08D5E8; padding:11px 14px; font-weight:700; border-radius:9px; min-width:204px; min-height:48px; }
+// Feuille de style du tableau de bord, ecrite une seule fois avec des jetons {couleur}.
+// construireTheme(false) = mode sombre (d'origine), construireTheme(true) = mode clair doux.
+const QString themeModele = R"(
+QWidget { background:{bg}; color:{tx}; font-family:'Segoe UI'; font-size:13px; }
+QFrame#panel { background:{card}; border:1px solid {bd}; border-radius:12px; }
+QFrame#loginVisual { background:{card}; border:1px solid {bd}; border-radius:12px; }
+QFrame#sidebar { background:{side}; border-right:1px solid {bd}; }
+QFrame#topBar { background:{bg}; border:0; border-radius:0; }
+QFrame#statCard { background:{card}; border:1px solid {bd}; border-radius:12px; }
+QFrame#accentCard { background:{card}; border:1px solid {bd}; border-radius:12px; }
+QFrame#panel QLabel, QFrame#statCard QLabel, QFrame#accentCard QLabel,
+QFrame#sidebar QLabel, QFrame#loginVisual QLabel { background:transparent; }
+QLabel#logo { color:{acTx}; font-size:22px; font-weight:700; }
+QLabel#eyebrow { color:{tx2}; font-size:11px; font-weight:700; }
+QLabel#heading { color:{tx}; font-size:28px; font-weight:700; }
+QLabel#subheading { color:{tx}; font-size:16px; font-weight:600; }
+QLabel#muted { color:{mu}; }
+QLabel#statValue { color:{acTx}; font-size:22px; font-weight:700; }
+QLabel#statTitle { color:{tx2}; font-size:12px; font-weight:600; }
+QLabel#bigGlow { color:{acTx}; font-size:44px; font-weight:800; }
+QLabel#moduleIcon { color:{acTx}; font-size:28px; font-weight:700; }
+QLineEdit { background:{card}; border:1px solid {bd}; border-radius:9px; padding:10px 12px; color:{tx}; selection-background-color:{sel}; }
+QLineEdit:focus { border:1px solid {ac}; background:{card}; }
+QPushButton { background:{card}; border:1px solid {bd}; border-radius:9px; padding:9px 14px; color:{tx}; font-weight:600; }
+QPushButton:hover { border-color:{ac}; background:{hov}; }
+QPushButton#primary { background:{ac}; color:{onAc}; border:1px solid {ac}; font-weight:700; }
+QPushButton#primary:hover { background:{acHov}; }
+QPushButton#navButton { text-align:left; background:transparent; border:1px solid transparent; color:{tx2}; padding:11px 14px; border-radius:9px; }
+QPushButton#navButton:hover { background:{hov}; color:{tx}; border-color:{bd}; }
+QPushButton#navActive { text-align:left; background:{acBg}; border:1px solid {ac}; color:{acTx}; padding:11px 14px; font-weight:700; border-radius:9px; min-width:204px; min-height:48px; }
 QPushButton#smallAction { padding:8px 12px; }
 QWidget#loginPage QLabel { background:transparent; }
 )";
+
+QString construireTheme(bool clair)
+{
+    // jeton, mode sombre, mode clair (inspire du mode clair des Equipes, mais plus doux :
+    // fond gris-bleu au lieu du blanc pur, texte bleu nuit au lieu du noir, cyan adouci)
+    static const char *couleurs[][3] = {
+        {"{bg}",    "#050B14", "#EBF0F5"},   // fond de la page
+        {"{card}",  "#081522", "#F7F9FC"},   // cartes (blanc casse)
+        {"{side}",  "#030A13", "#F2F5F9"},   // menu de gauche
+        {"{bd}",    "#1B344B", "#D6DFE8"},   // bordures
+        {"{tx}",    "#F3F6FA", "#1F2D3D"},   // texte principal
+        {"{tx2}",   "#8FA9C3", "#5E6E82"},   // texte secondaire
+        {"{mu}",    "#4785B8", "#6B7C90"},   // texte discret
+        {"{acTx}",  "#08D5E8", "#0A7F8F"},   // texte en couleur d'accent
+        {"{acBg}",  "#092B3A", "#DCF2F5"},   // fond de l'entree active
+        {"{acHov}", "#38e8f5", "#2CC6D8"},   // bouton principal survole
+        {"{onAc}",  "#030A13", "#06303A"},   // texte sur le bouton principal
+        {"{hov}",   "#0D2637", "#E3EBF2"},   // survol
+        {"{sel}",   "#0D2637", "#CDEFF3"},   // selection de texte
+        {"{ac}",    "#08D5E8", "#14B8CC"},   // accent (bordures, boutons)
+    };
+    QString s = themeModele;
+    for (const auto &c : couleurs) s.replace(QLatin1String(c[0]), QLatin1String(clair ? c[2] : c[1]));
+    return s;
+}
 
 // ──────────────────────────────────────────────────────────────────────────────
 // HackathonCanvas — animation de la page de login :
@@ -299,8 +329,12 @@ AppShell::AppShell(QWidget *parent) : QWidget(parent) {
     connect(employePage, &EmployeWindow::navigateDashboard, this, &AppShell::afficherDashboard);
     connect(employePage, &EmployeWindow::navigateModule,    this, &AppShell::allerVers);
     pages->addWidget(employePage);
+    // Le bouton de theme du module Employes garde le tableau de bord synchronise
+    connect(employePage, &EmployeWindow::themeChange, this, [this](bool sombre) { changerModeClair(!sombre); });
 
     appliquerTheme();
+    // Mode sombre par defaut a chaque lancement
+    changerModeClair(false);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -430,6 +464,7 @@ QWidget *AppShell::creerLoginPage() {
 // ──────────────────────────────────────────────────────────────────────────────
 QWidget *AppShell::creerDashboardPage() {
     auto *page = new QWidget;
+    m_dashboardPage = page;
     auto *root = new QHBoxLayout(page);
     root->setContentsMargins(0,0,0,0);
     root->setSpacing(0);
@@ -488,6 +523,12 @@ QWidget *AppShell::creerDashboardPage() {
         dlg.exec();
     });
 #endif
+    m_btnTheme = new QPushButton("☀  Mode clair");
+    m_btnTheme->setObjectName("smallAction");
+    m_btnTheme->setCursor(Qt::PointingHandCursor);
+    m_btnTheme->setToolTip("Basculer entre le mode sombre et le mode clair (tableau de bord et employés)");
+    header->addWidget(m_btnTheme);
+    connect(m_btnTheme, &QPushButton::clicked, this, [this] { changerModeClair(!m_modeClair); });
     auto *monVisage = new QPushButton("◉  Mon visage");
     monVisage->setObjectName("smallAction");
     monVisage->setToolTip("Activer ou supprimer la connexion par reconnaissance faciale");
@@ -538,7 +579,7 @@ QWidget *AppShell::creerDashboardPage() {
     ec->setContentsMargins(18,16,18,16);
     ec->setSpacing(14);
     auto *icon = label("♙");
-    icon->setStyleSheet("color:#22d3ee;font-size:28px;font-weight:700;");
+    icon->setObjectName("moduleIcon");
     icon->setMinimumWidth(36);
     icon->setAlignment(Qt::AlignCenter);
     ec->addWidget(icon);
@@ -874,4 +915,14 @@ void AppShell::deconnecter()
     loginError->clear();
     pages->setCurrentIndex(0);
 }
-void AppShell::appliquerTheme()     { qApp->setStyleSheet(theme); }
+// Le reste de l'application (login, autres modules) garde le mode sombre :
+// le mode clair est applique seulement au tableau de bord et au module Employes.
+void AppShell::appliquerTheme()     { qApp->setStyleSheet(construireTheme(false)); }
+
+void AppShell::changerModeClair(bool clair)
+{
+    m_modeClair = clair;
+    if (m_dashboardPage) m_dashboardPage->setStyleSheet(clair ? construireTheme(true) : QString());
+    if (m_btnTheme) m_btnTheme->setText(clair ? "🌙  Mode sombre" : "☀  Mode clair");
+    if (employePage) employePage->setModeSombre(!clair);
+}

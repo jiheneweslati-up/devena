@@ -25,6 +25,7 @@ private:
     QWidget *creerLoginPage();
     QWidget *creerDashboardPage();
     void     appliquerTheme();
+    void     changerModeClair(bool clair);     // mode clair : tableau de bord + Employes
     void     loadDashboardStats();   // runs Oracle queries and updates stat cards
     void     appliquerDroitsDashboard();       // active/desactive les entrees selon le role
     void     appliquerDroitsModule(QWidget *page, int module);   // lecture seule pour les roles limites
@@ -37,6 +38,9 @@ private:
                            const QString &prenom, const QString &poste);
 
     QStackedWidget *pages        = nullptr;
+    QWidget        *m_dashboardPage = nullptr;
+    QPushButton    *m_btnTheme      = nullptr;
+    bool            m_modeClair     = false;
     QLineEdit      *emailEdit    = nullptr;   // used for ID_EMPLOYE input
     QLineEdit      *passwordEdit = nullptr;
     QLabel         *loginError   = nullptr;

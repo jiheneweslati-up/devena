@@ -25,6 +25,7 @@ QString makeStyle(bool dark);
 struct Theme {
     static inline QColor accent{"#08D5E8"};
     static inline QColor accentBg{"#092B3A"};
+    static inline bool   dark{true};          // mode sombre (true) ou clair (false)
 };
 
 struct Employee {
@@ -167,7 +168,9 @@ class EmployeWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit EmployeWindow(QWidget* parent = nullptr);
+    void setModeSombre(bool dark);                // appele par le tableau de bord
 signals:
+    void themeChange(bool dark);                  // l'utilisateur a change de mode ici
     void navigateDashboard();
     void navigateModule(const QString& module);   // "Équipes" ou "Projets"
 

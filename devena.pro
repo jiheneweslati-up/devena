@@ -29,6 +29,10 @@ HEADERS += \
     arduino.h \
     quizarduino.h
 
+# Icone de l'application (barre des taches + fichier .exe)
+RC_ICONS = devena.ico
+RESOURCES += icons.qrc
+
 # Arduino (Quiz Devena) : partie SORTIE -> LED verte / rouge et buzzer commandes par l'application.
 # Programme de la carte : devena_quiz/devena_quiz.ino   -   cablage : docs/cablage.svg
 DEFINES += QUIZ_SORTIE

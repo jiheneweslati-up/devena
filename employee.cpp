@@ -1,3 +1,4 @@
+
 #include "employee.h"
 
 #include <QApplication>
@@ -43,55 +44,76 @@
 // ══════════════════════════════════════════════════════════════════
 QString makeStyle(bool dark)
 {
-    const QString bg   = dark ? "#050B14" : "#f0f4f8";
-    const QString card = dark ? "#081522" : "#ffffff";
-    const QString tx   = dark ? "#F3F6FA" : "#1b2430";
-    const QString tx2  = dark ? "#8FA9C3" : "#5b6675";
-    const QString bd   = dark ? "#1B344B" : "#dde3ea";
-    const QString ac   = dark ? "#08D5E8" : "#1f6feb";
-    const QString onAc = dark ? "#030A13" : "#ffffff";
-    const QString acBg = dark ? "#092B3A" : "#e3eefe";
-    const QString mu   = dark ? "#4785B8" : "#5b6675";   // texte discret du menu
-
-    return QString(R"(
-QMainWindow, QDialog, QWidget#root { background:%1; }
-QWidget { color:%3; font-size:13px; font-family:'Segoe UI'; }
-QFrame#kpi { background:%2; border:1px solid %5; border-radius:10px; }
+    // jeton, mode sombre, mode clair doux (memes couleurs que le tableau de bord)
+    static const char *couleurs[][3] = {
+        {"{bg}",    "#050B14", "#EBF0F5"},
+        {"{card}",  "#081522", "#F7F9FC"},
+        {"{side}",  "#030A13", "#F2F5F9"},
+        {"{tx}",    "#F3F6FA", "#1F2D3D"},
+        {"{tx2}",   "#8FA9C3", "#5E6E82"},
+        {"{bd}",    "#1B344B", "#D6DFE8"},
+        {"{mu}",    "#4785B8", "#6B7C90"},
+        {"{acTx}",  "#08D5E8", "#0A7F8F"},
+        {"{acBg}",  "#092B3A", "#DCF2F5"},
+        {"{acHov}", "#38e8f5", "#2CC6D8"},
+        {"{onAc}",  "#030A13", "#06303A"},
+        {"{hov}",   "#0D2637", "#E3EBF2"},
+        {"{row}",   "#050B14", "#F7F9FC"},
+        {"{ac}",    "#08D5E8", "#14B8CC"},
+    };
+    QString s = QStringLiteral(R"(
+QWidget { background:transparent; color:{tx}; font-size:13px; font-family:'Segoe UI'; }
+QMainWindow, QDialog, QWidget#root { background:{bg}; }
+QToolTip { background:{card}; color:{tx}; border:1px solid {bd}; padding:4px 8px; }
+QMenu { background:{card}; border:1px solid {bd}; color:{tx}; }
+QMenu::item:selected { background:{acBg}; color:{acTx}; }
+QComboBox QAbstractItemView { background:{card}; border:1px solid {bd}; color:{tx};
+                              selection-background-color:{acBg}; selection-color:{acTx}; }
+QCalendarWidget QWidget { background:{card}; color:{tx}; }
+QCalendarWidget QAbstractItemView { background:{card}; color:{tx};
+                                    selection-background-color:{ac}; selection-color:{onAc}; }
+QCalendarWidget QToolButton { background:transparent; color:{tx}; }
+QSpinBox { background:{card}; border:1px solid {bd}; border-radius:9px; padding:7px 10px; }
+QCheckBox, QRadioButton { background:transparent; }
+QFrame#kpi { background:{card}; border:1px solid {bd}; border-radius:12px; }
 QLabel#title { font-size:30px; font-weight:700; }
-QLabel#sub, QLabel#kpiTitle { color:%4; }
-QLabel#kpiVal { font-size:22px; font-weight:700; color:%6; }
-QLineEdit, QComboBox, QDateEdit, QDoubleSpinBox { background:%2; border:1px solid %5; border-radius:9px; padding:7px 10px; }
-QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QDoubleSpinBox:focus { border:1px solid %6; }
-QPushButton { background:%2; border:1px solid %5; border-radius:9px; padding:7px 14px; color:%3; }
-QPushButton:hover { background:#0D2637; border-color:%6; }
-QPushButton#primary { background:%6; border-color:%6; color:%7; font-weight:700; }
-QPushButton#primary:hover { background:#38e8f5; }
-QTableView { background:%1; border:1px solid %5; border-radius:9px; gridline-color:transparent;
-             selection-background-color:%8; selection-color:%3; }
-QHeaderView::section { background:%1; color:%6; border:none; border-bottom:1px solid %5;
+QLabel#sub, QLabel#kpiTitle { color:{tx2}; }
+QLabel#kpiVal { font-size:22px; font-weight:700; color:{acTx}; }
+QLineEdit, QComboBox, QDateEdit, QDoubleSpinBox { background:{card}; border:1px solid {bd}; border-radius:9px; padding:7px 10px; }
+QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QDoubleSpinBox:focus { border:1px solid {ac}; }
+QPushButton { background:{card}; border:1px solid {bd}; border-radius:9px; padding:7px 14px; color:{tx}; }
+QPushButton:hover { background:{hov}; border-color:{ac}; }
+QPushButton#primary { background:{ac}; border-color:{ac}; color:{onAc}; font-weight:700; }
+QPushButton#primary:hover { background:{acHov}; }
+QTableView { background:{row}; border:1px solid {bd}; border-radius:12px; gridline-color:transparent;
+             selection-background-color:{acBg}; selection-color:{tx}; }
+QHeaderView::section { background:{row}; color:{acTx}; border:none; border-bottom:1px solid {bd};
                        padding:10px 7px; font-weight:700; font-size:13px; }
-QLabel#avatar { background:%8; color:%6; border-radius:40px; font-size:26px; font-weight:600; }
+QLabel#avatar { background:{acBg}; color:{acTx}; border-radius:40px; font-size:26px; font-weight:600; }
 QLabel#status { border-radius:10px; padding:3px 10px; font-weight:600; }
-QLabel#logo { font-size:22px; font-weight:700; color:%6; }
-QFrame#sidebar { background:#030A13; border-right:1px solid %5; }
-QPushButton#nav { background:transparent; border:1px solid transparent; text-align:left; padding:11px 14px; color:%4; border-radius:9px; }
-QFrame#sidebar QLabel#sub { color:%9; }
-QPushButton#nav:hover { background:#0D2637; color:%3; border-color:%5; }
-QPushButton#nav[active="true"] { background:#092B3A; color:%6; border:1px solid %6; font-weight:700; min-height:48px; }
+QLabel#logo { font-size:22px; font-weight:700; color:{acTx}; }
+QFrame#sidebar { background:{side}; border-right:1px solid {bd}; }
+QFrame#sidebar QLabel { background:transparent; }
+QPushButton#nav { background:transparent; border:1px solid transparent; text-align:left; padding:11px 14px; color:{tx2}; border-radius:9px; }
+QFrame#sidebar QLabel#sub { color:{mu}; }
+QPushButton#nav:hover { background:{hov}; color:{tx}; border-color:{bd}; }
+QPushButton#nav[active="true"] { background:{acBg}; color:{acTx}; border:1px solid {ac}; font-weight:700; min-height:48px; }
 QLabel#section { font-size:20px; font-weight:700; }
-QMessageBox { background:%1; }
-QComboBox#triCritere { border:1px solid %6; color:%6; font-weight:600; padding:7px 12px; }
+QMessageBox { background:{bg}; }
+QComboBox#triCritere { border:1px solid {ac}; color:{acTx}; font-weight:600; padding:7px 12px; }
 QComboBox#triCritere::drop-down { border:none; width:22px; }
-QComboBox#triCritere QAbstractItemView { background:%2; border:1px solid %5; color:%3;
-                                         selection-background-color:%8; selection-color:%6; }
-QPushButton#triOrdre { background:%8; border:1px solid %6; color:%6; font-weight:700; }
-QPushButton#triOrdre:checked { background:%6; color:%7; }
-QPushButton#triOrdre:hover { border-color:%6; }
-QScrollBar:horizontal { height:8px; background:%2; }
-QScrollBar::handle:horizontal { background:%5; border-radius:4px; }
-QScrollBar:vertical { width:8px; background:%2; }
-QScrollBar::handle:vertical { background:%5; border-radius:4px; }
-)").arg(bg, card, tx, tx2, bd, ac, onAc, acBg, mu);
+QComboBox#triCritere QAbstractItemView { background:{card}; border:1px solid {bd}; color:{tx};
+                                         selection-background-color:{acBg}; selection-color:{acTx}; }
+QPushButton#triOrdre { background:{acBg}; border:1px solid {ac}; color:{acTx}; font-weight:700; }
+QPushButton#triOrdre:checked { background:{ac}; color:{onAc}; }
+QPushButton#triOrdre:hover { border-color:{ac}; }
+QScrollBar:horizontal { height:8px; background:{card}; }
+QScrollBar::handle:horizontal { background:{bd}; border-radius:4px; }
+QScrollBar:vertical { width:8px; background:{card}; }
+QScrollBar::handle:vertical { background:{bd}; border-radius:4px; }
+)");
+    for (const auto &c : couleurs) s.replace(QLatin1String(c[0]), QLatin1String(dark ? c[1] : c[2]));
+    return s;
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -328,9 +350,15 @@ void StatusDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
-    painter->setBrush(QColor(active ? "#123d30" : "#3a2530"));
-    painter->drawRoundedRect(r, 10, 10);
-    painter->setPen(QColor(active ? "#4ade80" : "#fb7185"));
+    if (Theme::dark) {
+        painter->setBrush(QColor(active ? "#123d30" : "#3a2530"));
+        painter->drawRoundedRect(r, 10, 10);
+        painter->setPen(QColor(active ? "#4ade80" : "#fb7185"));
+    } else {
+        painter->setBrush(QColor(active ? "#DDF3E6" : "#FBE3E7"));
+        painter->drawRoundedRect(r, 10, 10);
+        painter->setPen(QColor(active ? "#1E8E4E" : "#C2364F"));
+    }
     painter->drawText(r, Qt::AlignCenter, status);
     painter->restore();
 }
@@ -557,17 +585,19 @@ protected:
     Pal pal() const {
         const bool dark = property("dark").toBool();
         Pal c;
-        c.card   = QColor(dark ? "#0d1826" : "#ffffff");
-        c.border = QColor(dark ? "#1b344b" : "#d5dde8");
-        c.text   = QColor(dark ? "#e2e8f0" : "#1f2937");
-        c.muted  = QColor(dark ? "#94a3b8" : "#64748b");
-        c.accent = QColor(dark ? "#1dd9ee" : "#1f6feb");
-        c.track  = QColor(dark ? "#1e3348" : "#e5ecf4");
-        c.purple = QColor("#a78bfa");
-        c.grey   = QColor(dark ? "#475569" : "#94a3b8");
+        c.card   = QColor(dark ? "#0d1826" : "#F7F9FC");
+        c.border = QColor(dark ? "#1b344b" : "#D6DFE8");
+        c.text   = QColor(dark ? "#e2e8f0" : "#1F2D3D");
+        c.muted  = QColor(dark ? "#94a3b8" : "#5E6E82");
+        c.accent = QColor(dark ? "#1dd9ee" : "#14B8CC");
+        c.track  = QColor(dark ? "#1e3348" : "#E1E8EF");
+        c.purple = QColor(dark ? "#a78bfa" : "#9F8CF0");
+        c.grey   = QColor(dark ? "#475569" : "#A7B4C2");
         return c;
     }
     int n(const char *k) const { return property("counts").toMap().value(k).toInt(); }
+    // Texte en couleur : un peu plus fonce en mode clair pour rester lisible sans eblouir
+    QColor txt(const QColor &col) const { return property("dark").toBool() ? col : col.darker(140); }
 
     void card(QPainter &p, const QRectF &r, const QString &title, const Pal &c) {
         p.setPen(QPen(c.border, 1));
@@ -575,7 +605,7 @@ protected:
         p.drawRoundedRect(r, 10, 10);
         QFont f = font(); f.setPixelSize(12); f.setBold(true); f.setLetterSpacing(QFont::AbsoluteSpacing, 0.6);
         p.setFont(f);
-        p.setPen(c.accent);
+        p.setPen(txt(c.accent));
         p.drawText(QRectF(r.left()+16, r.top()+10, r.width()-32, 20), Qt::AlignLeft|Qt::AlignVCenter, title);
         p.setPen(QPen(c.border, 1));
         p.drawLine(QPointF(r.left()+16, r.top()+36), QPointF(r.right()-16, r.top()+36));
@@ -596,7 +626,7 @@ protected:
             p.drawRoundedRect(fill, 4, 4);
         }
         QFont fb = font(); fb.setPixelSize(12); fb.setBold(true); p.setFont(fb);
-        p.setPen(col);
+        p.setPen(txt(col));
         p.drawText(QRectF(r.right()-16-28, y, 28, 18), Qt::AlignRight|Qt::AlignVCenter, QString::number(value));
     }
     void paintEvent(QPaintEvent *) override {
@@ -614,7 +644,7 @@ protected:
         // 1. Employes
         card(p, r[0], "EMPLOYÉS", c);
         QFont big = font(); big.setPixelSize(38); big.setBold(true); p.setFont(big);
-        p.setPen(c.accent);
+        p.setPen(txt(c.accent));
         p.drawText(QRectF(r[0].left(), r[0].top()+46, r[0].width(), 56), Qt::AlignCenter, QString::number(total));
         const int mx1 = qMax(1, qMax(admin, jurys));
         bar(p, r[0], r[0].top()+118, "Admins", admin, mx1, c.purple, c);
@@ -673,7 +703,7 @@ protected:
         for (const auto &l : leg) {
             p.setPen(Qt::NoPen); p.setBrush(l.col);
             p.drawEllipse(QPointF(lx, ly+9), 3.5, 3.5);
-            p.setPen(l.col);
+            p.setPen(txt(l.col));
             p.drawText(QRectF(lx+9, ly, r[3].right()-lx-12, 18), Qt::AlignLeft|Qt::AlignVCenter, l.t);
             ly += 22;
         }
@@ -1419,13 +1449,15 @@ void EmployeWindow::exportFichePdf(const QString& id)
 }
 
 // ──────────────────────────────────────────────────────────────────
-void EmployeWindow::toggleTheme()         { applyTheme(!m_dark); }
+void EmployeWindow::toggleTheme()         { applyTheme(!m_dark); emit themeChange(m_dark); }
+void EmployeWindow::setModeSombre(bool dark) { if (dark != m_dark) applyTheme(dark); }
 
 void EmployeWindow::applyTheme(bool dark)
 {
     m_dark = dark;
-    Theme::accent   = QColor(dark ? "#08D5E8" : "#1f6feb");
-    Theme::accentBg = QColor(dark ? "#092B3A" : "#e3eefe");
+    Theme::dark     = dark;
+    Theme::accent   = QColor(dark ? "#08D5E8" : "#14B8CC");
+    Theme::accentBg = QColor(dark ? "#092B3A" : "#DCF2F5");
     // Style applique a ce module : le menu de gauche a ainsi le meme aspect
     // que celui du tableau de bord et des equipes.
     setStyleSheet(makeStyle(dark));
