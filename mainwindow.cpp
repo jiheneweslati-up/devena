@@ -1,5 +1,5 @@
 #include "mainwindow.h"
-
+#include "arduino.h"
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QDialog>
@@ -323,7 +323,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_totalMembres(nullptr),
     m_totalHommes(nullptr),
     m_totalFemmes(nullptr),
-     m_side(nullptr),
+    m_side(nullptr),
     arduinoStatus(nullptr),
     m_modeClair(false)
 {
@@ -539,7 +539,7 @@ void MainWindow::creerInterface()
     v->addLayout(header);
     // ================= ARDUINO =================
 
-  arduinoStatus = new QLabel("Arduino : En attente de connexion");
+    arduinoStatus = new QLabel("Arduino : En attente de connexion");
     arduinoStatus->setObjectName("arduinoStatus");
 
     arduinoStatus->setStyleSheet(
@@ -558,7 +558,7 @@ void MainWindow::creerInterface()
         "padding:5px;"
         );
 
-   // v->addWidget(rfidLabel);
+    // v->addWidget(rfidLabel);
     /* ================= ACTIONS (Boutons 3la l'imin) ================= */
 
     QHBoxLayout *actions = new QHBoxLayout;
@@ -852,6 +852,31 @@ void MainWindow::affecterAutomatiquement(){
 // POPUP MODIFIER EQUIPE : FORMULAIRE VERTICAL
 // =====================================================
 
+// Lit une colonne texte (ex : ID_PROJET, ID_EVALUATION) d'une equipe
+// directement dans la base. Ces IDs sont du texte (P001...), pas des int.
+// "colonne" est toujours une constante du code (jamais saisie par l'utilisateur).
+static QString lireChampEquipeBD(int idEquipe, const QString &colonne)
+{
+    QSqlQuery q;
+
+    q.prepare(
+        "SELECT " + colonne + " FROM EQUIPES "
+                              "WHERE UPPER(TRIM(ID_EQUIPE)) = UPPER(:id)"
+        );
+
+    q.bindValue(":id", "e" + QString::number(idEquipe));
+
+    if (q.exec() && q.next())
+    {
+        QString valeur = q.value(0).toString().trimmed();
+
+        if (!valeur.isEmpty())
+            return valeur;
+    }
+
+    return "-";
+}
+
 bool ouvrirPopupGestionEquipe(
     QWidget *parent,
     QTableWidget *tablePrincipal,
@@ -1072,15 +1097,11 @@ bool ouvrirPopupGestionEquipe(
         );
 
     QLineEdit *champProjet = creerChamp(
-        equipe
-            ? QString::number(equipe->idProjet())
-            : "-"
+        lireChampEquipeBD(idEquipe, "ID_PROJET")
         );
 
     QLineEdit *champEvaluation = creerChamp(
-        equipe
-            ? QString::number(equipe->idEvaluation())
-            : "-"
+        lireChampEquipeBD(idEquipe, "ID_EVALUATION")
         );
 
     // ===== DISPOSITION VERTICALE =====
@@ -1196,7 +1217,8 @@ bool ouvrirPopupAjoutEquipe(
     QWidget *parent,
     int idEquipe,
     QString &nomEquipe,
-    QVector<Participant> &membres)
+    QVector<Participant> &membres,
+    QString &idProjet)
 {
     QDialog dialog(parent);
 
@@ -1325,7 +1347,10 @@ bool ouvrirPopupAjoutEquipe(
         QDate::currentDate().toString("dd/MM/yyyy")
         );
 
-    QLineEdit *champProjet = creerChamp("-");
+    // ID Projet : champ modifiable
+    QLineEdit *champProjet = creerChamp("", true);
+    champProjet->setPlaceholderText("");
+    champProjet->setMaxLength(20); // taille de la colonne ID_PROJET
 
     QLineEdit *champEvaluation = creerChamp("-");
 
@@ -1399,7 +1424,34 @@ bool ouvrirPopupAjoutEquipe(
                 return;
             }
 
+            // ===== ID PROJET (optionnel) =====
+            QString projet = champProjet->text().trimmed().toUpper();
+
+            if (!projet.isEmpty())
+            {
+                // Verifier que le projet existe dans la table PROJETS
+                QSqlQuery q;
+                q.prepare(
+                    "SELECT 1 FROM PROJETS "
+                    "WHERE UPPER(TRIM(ID_PROJET)) = :id"
+                    );
+                q.bindValue(":id", projet);
+
+                if (!q.exec() || !q.next())
+                {
+                    QMessageBox::warning(
+                        &dialog,
+                        "Erreur",
+                        "Le projet " + projet + " n'existe pas."
+                        );
+
+                    champProjet->setFocus();
+                    return;
+                }
+            }
+
             nomEquipe = nom;
+            idProjet = projet;
 
             // Les membres seront affectés automatiquement par la suite.
             membres.clear();
@@ -1429,12 +1481,14 @@ void MainWindow::ajouterEquipe()
 
     QString nom;
     QVector<Participant> membres;
+    QString idProjet;
 
     if (!ouvrirPopupAjoutEquipe(
             this,
             prochainIdEquipe(),
             nom,
-            membres))
+            membres,
+            idProjet))
         return;
 
     for (const Equipe &e : m_equipes)
@@ -1458,7 +1512,7 @@ void MainWindow::ajouterEquipe()
     }
 
     // Appel de la méthode ajouter() du Modèle
-    bool test = nouvelleEquipe.ajouter();
+    bool test = nouvelleEquipe.ajouter(idProjet);
 
     if (test)
     {
@@ -1515,7 +1569,7 @@ void MainWindow::modifierEquipe(int index)
     }
 
 
-    // Préparation de l'objet Equipe (seul le nom est modifie)
+    // Préparation de l'objet Equipe
     Etmp = Equipe(m_equipes[index].id(), nom);
 
     // Appel de la méthode modifier() du Modèle
@@ -1523,8 +1577,8 @@ void MainWindow::modifierEquipe(int index)
 
     if (test)
     {
-        // Rafraichir APRES la fin du clic : rafraichir() detruit
-        // les boutons du tableau, dont celui qui a ete clique.
+        // Rafraichir APRES la fin du clic : rafraichir() detruit les
+        // boutons du tableau, dont celui qui a ete clique (-> crash).
         QTimer::singleShot(0, this, [this]() { rafraichir(); });
 
         afficherNotification("Equipe modifiee.");
@@ -1732,11 +1786,11 @@ void MainWindow::supprimerEquipe(int index)
     // dans les colonnes actuelles du tableau principal.
 
     QLineEdit *champProjet = creerChamp(
-        QString::number(e.idProjet())
+        lireChampEquipeBD(e.id(), "ID_PROJET")
         );
 
     QLineEdit *champEvaluation = creerChamp(
-        QString::number(e.idEvaluation())
+        lireChampEquipeBD(e.id(), "ID_EVALUATION")
         );
 
     // ===== DISPOSITION VERTICALE =====
@@ -2035,11 +2089,11 @@ void MainWindow::voirEquipe(int index)
     }
 
     QLineEdit *champProjet = creerChamp(
-        lireValeur(8, "-")
+        idProjetBD.isEmpty() ? "-" : idProjetBD
         );
 
     QLineEdit *champEvaluation = creerChamp(
-        QString::number(e.idEvaluation())
+        lireChampEquipeBD(e.id(), "ID_EVALUATION")
         );
 
     // ===== DISPOSITION VERTICALE =====
@@ -2657,7 +2711,7 @@ QImage MainWindow::creerBadge(const Equipe &e,
     const int yAge = startY + stepY * 4;
     p.setPen(QPen(cyan, 2.2));
     p.drawRoundedRect(iconX - 11, yAge - 22, 22, 18, 4, 4);
-   p.drawEllipse(QPointF(iconX - 4, yAge - 15), 2.5, 2.5);
+    p.drawEllipse(QPointF(iconX - 4, yAge - 15), 2.5, 2.5);
     p.drawArc(iconX - 8, yAge - 12, 8, 6, 0, 180 * 16);
     p.drawLine(iconX + 2, yAge - 16, iconX + 8, yAge - 16);
     p.drawLine(iconX + 2, yAge - 12, iconX + 8, yAge - 12);
@@ -2969,6 +3023,7 @@ void MainWindow::afficherEquipes()
 
                 );
             // Masquer les barres de defilement
+
             m_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             m_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         }
@@ -3129,6 +3184,8 @@ void MainWindow::afficherMembresEquipe(int index)
     layout->addWidget(titre);
 
     QTableWidget *table = new QTableWidget;
+    table->setFocusPolicy(Qt::NoFocus); // Enlever le cadre pointille
+
 
     table->setColumnCount(6);
 
@@ -3577,8 +3634,10 @@ QPixmap MainWindow::creerCourbe() const
 class DonutStatistique : public QWidget
 {
 public:
-    DonutStatistique(int hommes, int femmes, QWidget *parent = nullptr)
-        : QWidget(parent), m_hommes(hommes), m_femmes(femmes)
+    DonutStatistique(int hommes, int femmes, bool modeClair = false,
+                     QWidget *parent = nullptr)
+        : QWidget(parent), m_hommes(hommes), m_femmes(femmes),
+        m_modeClair(modeClair)
     {
         setFixedSize(105, 105);
     }
@@ -3597,7 +3656,8 @@ protected:
         pen.setWidth(12);
         pen.setCapStyle(Qt::FlatCap);
 
-        pen.setColor(QColor("#20384D"));
+        // Fond de l'anneau adapte au theme
+        pen.setColor(m_modeClair ? QColor("#E3EAF1") : QColor("#20384D"));
         p.setPen(pen);
         p.drawArc(cercle, 0, 360 * 16);
 
@@ -3623,7 +3683,8 @@ protected:
                 );
         }
 
-        p.setPen(Qt::white);
+        // Nombre central : blanc en mode sombre, fonce en mode clair
+        p.setPen(m_modeClair ? QColor("#172B40") : QColor(Qt::white));
         p.setFont(QFont("Segoe UI", 13, QFont::Bold));
 
         p.drawText(
@@ -3636,6 +3697,7 @@ protected:
 private:
     int m_hommes;
     int m_femmes;
+    bool m_modeClair;
 };
 
 
@@ -3649,7 +3711,7 @@ void MainWindow::afficherOrganigramme()
 {
     if (!m_organigramme)
         return;
-   bool modeClair = m_modeClair;
+    bool modeClair = m_modeClair;
 
     QString couleurCarte = modeClair ? "#FFFFFF" : "#0B1929";
     QString couleurTexte = modeClair ? "#172B40" : "#EAF2FA";
@@ -3802,50 +3864,50 @@ void MainWindow::afficherOrganigramme()
         QFrame *carte = new QFrame;
         carte->setStyleSheet(styleCarte);
         carte->setMinimumWidth(0);
-       carte->setMinimumHeight(230);
+        carte->setMinimumHeight(230);
 
         QVBoxLayout *l = new QVBoxLayout(carte);
-       l->setContentsMargins(11, 9, 11, 9);
-       l->setSpacing(8);
+        l->setContentsMargins(11, 9, 11, 9);
+        l->setSpacing(8);
 
-       // Titre de la carte
-       QLabel *titreCarte = new QLabel(nom);
+        // Titre de la carte
+        QLabel *titreCarte = new QLabel(nom);
 
-       titreCarte->setFixedHeight(22);
-       titreCarte->setAlignment(
-           Qt::AlignLeft | Qt::AlignVCenter
-           );
+        titreCarte->setFixedHeight(22);
+        titreCarte->setAlignment(
+            Qt::AlignLeft | Qt::AlignVCenter
+            );
 
-       titreCarte->setStyleSheet(
-           QString(
-               "color:%1;"
-               "font-family:Segoe UI;"
-               "font-size:13px;"
-               "font-weight:%2;"
-               "background:transparent;"
-               "border:none;"
-               )
-               .arg(modeClair ? "#172B40" : "#18D9EF")
-               .arg(modeClair ? "normal" : "bold")
-           );
+        titreCarte->setStyleSheet(
+            QString(
+                "color:%1;"
+                "font-family:Segoe UI;"
+                "font-size:13px;"
+                "font-weight:%2;"
+                "background:transparent;"
+                "border:none;"
+                )
+                .arg(modeClair ? "#172B40" : "#18D9EF")
+                .arg(modeClair ? "normal" : "bold")
+            );
 
-       l->addWidget(titreCarte);
+        l->addWidget(titreCarte);
 
-       // Ligne horizontale sous le titre
-       QFrame *ligne = new QFrame;
+        // Ligne horizontale sous le titre
+        QFrame *ligne = new QFrame;
 
-       ligne->setFixedHeight(1);
-       ligne->setSizePolicy(
-           QSizePolicy::Expanding,
-           QSizePolicy::Fixed
-           );
+        ligne->setFixedHeight(1);
+        ligne->setSizePolicy(
+            QSizePolicy::Expanding,
+            QSizePolicy::Fixed
+            );
 
-       ligne->setStyleSheet(
-           "background-color:#24445B;"
-           "border:none;"
-           );
+        ligne->setStyleSheet(
+            "background-color:#24445B;"
+            "border:none;"
+            );
 
-       l->addWidget(ligne);
+        l->addWidget(ligne);
 
         return qMakePair(carte, l);
     };
@@ -3857,22 +3919,22 @@ void MainWindow::afficherOrganigramme()
             int valeur,
             int maximum)
     {
-            QWidget *ligne = new QWidget;
+        QWidget *ligne = new QWidget;
 
-            ligne->setAttribute(Qt::WA_StyledBackground, true);
+        ligne->setAttribute(Qt::WA_StyledBackground, true);
 
-            ligne->setMinimumHeight(28);
-            ligne->setMaximumHeight(34);
+        ligne->setMinimumHeight(28);
+        ligne->setMaximumHeight(34);
 
-            ligne->setSizePolicy(
-                QSizePolicy::Expanding,
-                QSizePolicy::Fixed
-                );
+        ligne->setSizePolicy(
+            QSizePolicy::Expanding,
+            QSizePolicy::Fixed
+            );
 
-            ligne->setStyleSheet(
-                "background:transparent;"
-                "border:none;"
-                );
+        ligne->setStyleSheet(
+            "background:transparent;"
+            "border:none;"
+            );
         QHBoxLayout *h = new QHBoxLayout(ligne);
         h->setContentsMargins(0, 2, 0, 2);
         h->setSpacing(5);
@@ -3900,14 +3962,14 @@ void MainWindow::afficherOrganigramme()
 
         barre->setStyleSheet(
             "QProgressBar {"
-           "background:" + couleurBarreFond + ";"
-            "border:none;"
-            "border-radius:4px;"
-            "}"
-            "QProgressBar::chunk {"
-            "background:#18D9EF;"
-            "border-radius:4px;"
-            "}"
+            "background:" + couleurBarreFond + ";"
+                                 "border:none;"
+                                 "border-radius:4px;"
+                                 "}"
+                                 "QProgressBar::chunk {"
+                                 "background:#18D9EF;"
+                                 "border-radius:4px;"
+                                 "}"
             );
 
         QLabel *nombre = new QLabel(
@@ -4133,7 +4195,7 @@ void MainWindow::afficherOrganigramme()
     sexeLayout->setSpacing(5);
 
     DonutStatistique *donut =
-        new DonutStatistique(hommes, femmes);
+        new DonutStatistique(hommes, femmes, m_modeClair);
     donut->setAttribute(Qt::WA_TranslucentBackground);
     donut->setAutoFillBackground(false);
 
@@ -4191,11 +4253,11 @@ void MainWindow::afficherOrganigramme()
 }
 
 
-    /* =====================================================
+/* =====================================================
    EXPORT PDF : TABLEAU DES EQUIPES - DESIGN DEVENA
    ===================================================== */
 
-    void MainWindow::exporterPDF()
+void MainWindow::exporterPDF()
 {
     QString file = QFileDialog::getSaveFileName(
         this,
@@ -4875,7 +4937,7 @@ void MainWindow::changerModeClair()
         if (statsTitle) statsTitle->setStyleSheet("font-size:20px;font-weight:bold;color:white;");
     }
 
-   afficherOrganigramme();
+    afficherOrganigramme();
 }
 
 // ==========================================
@@ -4985,5 +5047,5 @@ void MainWindow::trierEquipes()
 void MainWindow::rafraichir()
 {
     afficherEquipes();
-   afficherOrganigramme();
+    afficherOrganigramme();
 }
