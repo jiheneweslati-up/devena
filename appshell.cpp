@@ -1,11 +1,20 @@
 #include "appshell.h"
 #include "employee.h"
+// Modules des autres membres : presents seulement dans l'application integree (branche main).
+// Le .pro de l'integration definit DEVENA_INTEGRATION ; la branche Rayan compile sans eux.
+#ifdef DEVENA_INTEGRATION
 #include "equipepage.h"      // module Equipes (Alaa)
 #include "mainwindow.h"      // module Projets (Jihene)
 #include "participant.h"     // module Participants (Nour)
 #include "evaluationwindow.h" // module Evaluations (Amin)
+#endif
 #include "connection.h"      // Singleton de connexion Oracle/ODBC
 #include "SessionManager.h"
+#include "motdepasseoublie.h"
+#include "faceid.h"
+#ifndef DEVENA_INTEGRATION
+#include "quizarduino.h"     // Quiz Arduino (sortie : LEDs + buzzer). Dans l'integration il est dans Participants.
+#endif
 
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -26,6 +35,7 @@
 #include <QPainterPath>
 #include <QLinearGradient>
 #include <QTimer>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QRandomGenerator>
 #include <QVariantAnimation>
@@ -37,34 +47,64 @@
 #include <cmath>
 
 namespace {
-const QString theme = R"(
-QWidget { background:#050B14; color:#F3F6FA; font-family:'Segoe UI'; font-size:13px; }
-QFrame#panel { background:#081522; border:1px solid #1B344B; border-radius:10px; }
-QFrame#loginVisual { background:#081522; border:1px solid #1B344B; border-radius:12px; }
-QFrame#sidebar { background:#030A13; border-right:1px solid #1B344B; }
-QFrame#topBar { background:#050B14; border:0; border-radius:0; }
-QFrame#statCard { background:#081522; border:1px solid #1B344B; border-radius:10px; }
-QFrame#accentCard { background:#081522; border:1px solid #1B344B; border-radius:10px; }
-QLabel#logo { color:#08D5E8; font-size:22px; font-weight:700; }
-QLabel#eyebrow { color:#8FA9C3; font-size:11px; font-weight:700; }
-QLabel#heading { color:#F3F6FA; font-size:28px; font-weight:700; }
-QLabel#subheading { color:#F3F6FA; font-size:16px; font-weight:600; }
-QLabel#muted { color:#4785B8; }
-QLabel#statValue { color:#08D5E8; font-size:22px; font-weight:700; }
-QLabel#statTitle { color:#8FA9C3; font-size:12px; font-weight:600; }
-QLabel#bigGlow { color:#08D5E8; font-size:44px; font-weight:800; }
-QLineEdit { background:#081522; border:1px solid #1B344B; border-radius:9px; padding:10px 12px; color:#F3F6FA; selection-background-color:#0D2637; }
-QLineEdit:focus { border:1px solid #08D5E8; background:#081522; }
-QPushButton { background:#081522; border:1px solid #1B344B; border-radius:9px; padding:9px 14px; color:#F3F6FA; font-weight:600; }
-QPushButton:hover { border-color:#08D5E8; background:#0D2637; }
-QPushButton#primary { background:#08D5E8; color:#030A13; border:1px solid #08D5E8; font-weight:700; }
-QPushButton#primary:hover { background:#38e8f5; }
-QPushButton#navButton { text-align:left; background:transparent; border:1px solid transparent; color:#8FA9C3; padding:11px 14px; border-radius:9px; }
-QPushButton#navButton:hover { background:#0D2637; color:#F3F6FA; border-color:#1B344B; }
-QPushButton#navActive { text-align:left; background:#092B3A; border:1px solid #08D5E8; color:#08D5E8; padding:11px 14px; font-weight:700; border-radius:9px; min-width:204px; min-height:48px; }
+// Feuille de style du tableau de bord, ecrite une seule fois avec des jetons {couleur}.
+// construireTheme(false) = mode sombre (d'origine), construireTheme(true) = mode clair doux.
+const QString themeModele = R"(
+QWidget { background:{bg}; color:{tx}; font-family:'Segoe UI'; font-size:13px; }
+QFrame#panel { background:{card}; border:1px solid {bd}; border-radius:12px; }
+QFrame#loginVisual { background:{card}; border:1px solid {bd}; border-radius:12px; }
+QFrame#sidebar { background:{side}; border-right:1px solid {bd}; }
+QFrame#topBar { background:{bg}; border:0; border-radius:0; }
+QFrame#statCard { background:{card}; border:1px solid {bd}; border-radius:12px; }
+QFrame#accentCard { background:{card}; border:1px solid {bd}; border-radius:12px; }
+QFrame#panel QLabel, QFrame#statCard QLabel, QFrame#accentCard QLabel,
+QFrame#sidebar QLabel, QFrame#loginVisual QLabel { background:transparent; }
+QLabel#logo { color:{acTx}; font-size:22px; font-weight:700; }
+QLabel#eyebrow { color:{tx2}; font-size:11px; font-weight:700; }
+QLabel#heading { color:{tx}; font-size:28px; font-weight:700; }
+QLabel#subheading { color:{tx}; font-size:16px; font-weight:600; }
+QLabel#muted { color:{mu}; }
+QLabel#statValue { color:{acTx}; font-size:22px; font-weight:700; }
+QLabel#statTitle { color:{tx2}; font-size:12px; font-weight:600; }
+QLabel#bigGlow { color:{acTx}; font-size:44px; font-weight:800; }
+QLabel#moduleIcon { color:{acTx}; font-size:28px; font-weight:700; }
+QLineEdit { background:{card}; border:1px solid {bd}; border-radius:9px; padding:10px 12px; color:{tx}; selection-background-color:{sel}; }
+QLineEdit:focus { border:1px solid {ac}; background:{card}; }
+QPushButton { background:{card}; border:1px solid {bd}; border-radius:9px; padding:9px 14px; color:{tx}; font-weight:600; }
+QPushButton:hover { border-color:{ac}; background:{hov}; }
+QPushButton#primary { background:{ac}; color:{onAc}; border:1px solid {ac}; font-weight:700; }
+QPushButton#primary:hover { background:{acHov}; }
+QPushButton#navButton { text-align:left; background:transparent; border:1px solid transparent; color:{tx2}; padding:11px 14px; border-radius:9px; }
+QPushButton#navButton:hover { background:{hov}; color:{tx}; border-color:{bd}; }
+QPushButton#navActive { text-align:left; background:{acBg}; border:1px solid {ac}; color:{acTx}; padding:11px 14px; font-weight:700; border-radius:9px; min-width:204px; min-height:48px; }
 QPushButton#smallAction { padding:8px 12px; }
 QWidget#loginPage QLabel { background:transparent; }
 )";
+
+QString construireTheme(bool clair)
+{
+    // jeton, mode sombre, mode clair (inspire du mode clair des Equipes, mais plus doux :
+    // fond gris-bleu au lieu du blanc pur, texte bleu nuit au lieu du noir, cyan adouci)
+    static const char *couleurs[][3] = {
+        {"{bg}",    "#050B14", "#EBF0F5"},   // fond de la page
+        {"{card}",  "#081522", "#F7F9FC"},   // cartes (blanc casse)
+        {"{side}",  "#030A13", "#F2F5F9"},   // menu de gauche
+        {"{bd}",    "#1B344B", "#D6DFE8"},   // bordures
+        {"{tx}",    "#F3F6FA", "#1F2D3D"},   // texte principal
+        {"{tx2}",   "#8FA9C3", "#5E6E82"},   // texte secondaire
+        {"{mu}",    "#4785B8", "#6B7C90"},   // texte discret
+        {"{acTx}",  "#08D5E8", "#0A7F8F"},   // texte en couleur d'accent
+        {"{acBg}",  "#092B3A", "#DCF2F5"},   // fond de l'entree active
+        {"{acHov}", "#38e8f5", "#2CC6D8"},   // bouton principal survole
+        {"{onAc}",  "#030A13", "#06303A"},   // texte sur le bouton principal
+        {"{hov}",   "#0D2637", "#E3EBF2"},   // survol
+        {"{sel}",   "#0D2637", "#CDEFF3"},   // selection de texte
+        {"{ac}",    "#08D5E8", "#14B8CC"},   // accent (bordures, boutons)
+    };
+    QString s = themeModele;
+    for (const auto &c : couleurs) s.replace(QLatin1String(c[0]), QLatin1String(clair ? c[2] : c[1]));
+    return s;
+}
 
 // ──────────────────────────────────────────────────────────────────────────────
 // HackathonCanvas — animation de la page de login :
@@ -289,8 +329,12 @@ AppShell::AppShell(QWidget *parent) : QWidget(parent) {
     connect(employePage, &EmployeWindow::navigateDashboard, this, &AppShell::afficherDashboard);
     connect(employePage, &EmployeWindow::navigateModule,    this, &AppShell::allerVers);
     pages->addWidget(employePage);
+    // Le bouton de theme du module Employes garde le tableau de bord synchronise
+    connect(employePage, &EmployeWindow::themeChange, this, [this](bool sombre) { changerModeClair(!sombre); });
 
     appliquerTheme();
+    // Mode sombre par defaut a chaque lancement
+    changerModeClair(false);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -367,6 +411,13 @@ QWidget *AppShell::creerLoginPage() {
     loginError = label("");
     loginError->setStyleSheet("color:#fb7185;");
     form->addWidget(loginError);
+    auto *oublie = new QPushButton("Mot de passe oublié ?");
+    oublie->setCursor(Qt::PointingHandCursor);
+    oublie->setFlat(true);
+    oublie->setStyleSheet("QPushButton{color:#22d3ee;background:transparent;border:none;text-align:left;"
+                          "padding:2px 0;font-weight:600;}QPushButton:hover{text-decoration:underline;}");
+    form->addWidget(oublie);
+    connect(oublie, &QPushButton::clicked, this, &AppShell::ouvrirMotDePasseOublie);
     auto *login = new QPushButton("ACCÉDER À L'ESPACE  →");
     login->setObjectName("primary");
     login->setMinimumHeight(48);
@@ -386,6 +437,12 @@ QWidget *AppShell::creerLoginPage() {
             [halo](const QVariant &v) { halo->setBlurRadius(v.toReal()); });
     pulse->start();
     form->addWidget(login);
+    auto *visage = new QPushButton("◉  SE CONNECTER PAR VISAGE");
+    visage->setObjectName("smallAction");
+    visage->setCursor(Qt::PointingHandCursor);
+    visage->setMinimumHeight(40);
+    form->addWidget(visage);
+    connect(visage, &QPushButton::clicked, this, &AppShell::connexionVisage);
     form->addSpacing(4);
     auto *demo = label("COMPTE DE DÉMONSTRATION","eyebrow");
     form->addWidget(demo);
@@ -407,6 +464,7 @@ QWidget *AppShell::creerLoginPage() {
 // ──────────────────────────────────────────────────────────────────────────────
 QWidget *AppShell::creerDashboardPage() {
     auto *page = new QWidget;
+    m_dashboardPage = page;
     auto *root = new QHBoxLayout(page);
     root->setContentsMargins(0,0,0,0);
     root->setSpacing(0);
@@ -455,6 +513,27 @@ QWidget *AppShell::creerDashboardPage() {
     titleColumn->addWidget(label("Vue d'ensemble de votre espace Devena","muted"));
     header->addLayout(titleColumn);
     header->addStretch();
+#ifndef DEVENA_INTEGRATION
+    auto *quiz = new QPushButton("◆  Quiz Arduino");
+    quiz->setObjectName("smallAction");
+    quiz->setToolTip("Quiz relié à la carte Arduino : LED verte / rouge et buzzer");
+    header->addWidget(quiz);
+    connect(quiz, &QPushButton::clicked, this, [this] {
+        QuizArduinoDialog dlg(this);
+        dlg.exec();
+    });
+#endif
+    m_btnTheme = new QPushButton("☀  Mode clair");
+    m_btnTheme->setObjectName("smallAction");
+    m_btnTheme->setCursor(Qt::PointingHandCursor);
+    m_btnTheme->setToolTip("Basculer entre le mode sombre et le mode clair (tableau de bord et employés)");
+    header->addWidget(m_btnTheme);
+    connect(m_btnTheme, &QPushButton::clicked, this, [this] { changerModeClair(!m_modeClair); });
+    auto *monVisage = new QPushButton("◉  Mon visage");
+    monVisage->setObjectName("smallAction");
+    monVisage->setToolTip("Activer ou supprimer la connexion par reconnaissance faciale");
+    header->addWidget(monVisage);
+    connect(monVisage, &QPushButton::clicked, this, &AppShell::gererMonVisage);
     auto *logout = new QPushButton("Déconnexion");
     logout->setObjectName("smallAction");
     header->addWidget(logout);
@@ -500,7 +579,7 @@ QWidget *AppShell::creerDashboardPage() {
     ec->setContentsMargins(18,16,18,16);
     ec->setSpacing(14);
     auto *icon = label("♙");
-    icon->setStyleSheet("color:#22d3ee;font-size:28px;font-weight:700;");
+    icon->setObjectName("moduleIcon");
     icon->setMinimumWidth(36);
     icon->setAlignment(Qt::AlignCenter);
     ec->addWidget(icon);
@@ -520,6 +599,8 @@ QWidget *AppShell::creerDashboardPage() {
 
     root->addWidget(sidebar);
     root->addWidget(content, 1);
+    m_navEmployes  = employeeNav;
+    m_openEmployes = openEmployees;
     connect(employeeNav,  &QPushButton::clicked, this, &AppShell::afficherEmployes);
     connect(openEmployees,&QPushButton::clicked, this, &AppShell::afficherEmployes);
     connect(dashNav,      &QPushButton::clicked, this, &AppShell::afficherDashboard);
@@ -531,6 +612,8 @@ void AppShell::verifierConnexion()
 {
     const QString idEmploye = emailEdit->text().trimmed();
     const QString password  = passwordEdit->text();
+
+    if (connexionBloquee()) return;
 
     if (idEmploye.isEmpty() || password.isEmpty()) {
         loginError->setText("Veuillez saisir votre ID employé et votre mot de passe.");
@@ -560,16 +643,135 @@ void AppShell::verifierConnexion()
         const QString prenom = q.value("PRENOM").toString();
         const QString poste  = q.value("POSTE").toString();
 
-        SessionManager::getInstance().setEmployee(idEmploye, nom, prenom, poste);
-
-        loginError->clear();
-        welcomeLabel->setText("Bienvenue, " + prenom + " " + nom +
-                              " — " + SessionManager::getInstance().posteName());
-
-        loadDashboardStats();
-        pages->setCurrentIndex(1);
+        ouvrirSession(idEmploye, nom, prenom, poste);
     } else {
-        loginError->setText("Identifiants incorrects. Vérifiez votre ID et mot de passe.");
+        compterEchec("Identifiants incorrects. Vérifiez votre ID et mot de passe.");
+    }
+}
+
+// Protection contre les essais repetes (mot de passe et visage) : blocage de 30 s apres 5 echecs
+bool AppShell::connexionBloquee()
+{
+    if (m_bloqueJusqua.isValid() && QDateTime::currentDateTime() < m_bloqueJusqua) {
+        const qint64 reste = QDateTime::currentDateTime().secsTo(m_bloqueJusqua);
+        loginError->setText(QString("Trop de tentatives. Réessayez dans %1 s.").arg(reste));
+        return true;
+    }
+    return false;
+}
+
+void AppShell::compterEchec(const QString &message)
+{
+    ++m_echecs;
+    if (m_echecs >= 5) {
+        m_bloqueJusqua = QDateTime::currentDateTime().addSecs(30);
+        m_echecs = 0;
+        loginError->setText("Trop de tentatives. Réessayez dans 30 s.");
+    } else {
+        loginError->setText(message);
+    }
+}
+
+void AppShell::ouvrirSession(const QString &id, const QString &nom,
+                             const QString &prenom, const QString &poste)
+{
+    SessionManager::getInstance().setEmployee(id, nom, prenom, poste);
+
+    loginError->clear();
+    m_echecs = 0;
+    m_bloqueJusqua = QDateTime();
+    welcomeLabel->setText("Bienvenue, " + prenom + " " + nom +
+                          " — " + SessionManager::getInstance().posteName());
+
+    appliquerDroitsDashboard();
+    loadDashboardStats();
+    pages->setCurrentIndex(1);
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Connexion par reconnaissance faciale
+void AppShell::connexionVisage()
+{
+    if (connexionBloquee()) return;
+    QSqlDatabase db = QSqlDatabase::database("devena_conn");
+    if (!db.isOpen()) {
+        loginError->setText("Base de données non disponible. Vérifiez la connexion ODBC.");
+        return;
+    }
+    loginError->setText("Ouverture de la caméra…");
+    QVector<float> signature;
+    QString erreur;
+    if (!FaceId::capturer(this, signature, erreur)) {
+        loginError->setText(erreur);
+        return;
+    }
+    double score = 0;
+    const QString id = FaceId::identifier(signature, &score, erreur);
+    if (id.isEmpty()) {
+        if (erreur == "Visage non reconnu.") compterEchec("Visage non reconnu. Réessayez ou utilisez votre mot de passe.");
+        else loginError->setText(erreur);
+        return;
+    }
+    QSqlQuery q(db);
+    q.prepare("SELECT NOM, PRENOM, POSTE FROM EMPLOYES WHERE TRIM(ID_EMPLOYE) = TRIM(:id)");
+    q.bindValue(":id", id);
+    if (!q.exec() || !q.next()) {
+        loginError->setText("Visage reconnu, mais l'employé " + id + " n'existe plus.");
+        return;
+    }
+    ouvrirSession(id, q.value(0).toString(), q.value(1).toString(), q.value(2).toString());
+}
+
+// Enregistrer / supprimer le visage de l'employe connecte (avec son consentement)
+void AppShell::gererMonVisage()
+{
+    const QString id = SessionManager::getInstance().getId();
+    if (id.isEmpty()) return;
+    const bool deja = FaceId::estEnregistre(id);
+
+    QMessageBox boite(this);
+    boite.setWindowTitle("Reconnaissance faciale");
+    boite.setIcon(QMessageBox::Question);
+    boite.setText(deja ? "Votre visage est déjà enregistré pour la connexion."
+                       : "Activer la connexion par reconnaissance faciale ?");
+    boite.setInformativeText("Seule une signature numérique de votre visage (128 nombres) est "
+                             "stockée dans la base, jamais la photo. Vous pouvez la supprimer à tout moment. "
+                             "Le mot de passe reste toujours utilisable.");
+    QPushButton *enregistrerBtn = boite.addButton(deja ? "Réenregistrer" : "J'accepte et j'enregistre",
+                                                  QMessageBox::AcceptRole);
+    QPushButton *supprimerBtn = deja ? boite.addButton("Supprimer mon visage", QMessageBox::DestructiveRole)
+                                     : nullptr;
+    boite.addButton("Annuler", QMessageBox::RejectRole);
+    boite.exec();
+
+    QString erreur;
+    if (boite.clickedButton() == enregistrerBtn) {
+        QVector<float> signature;
+        if (!FaceId::capturer(this, signature, erreur)) {
+            QMessageBox::warning(this, "Reconnaissance faciale", erreur);
+            return;
+        }
+        // Un meme visage ne peut pas ouvrir deux comptes
+        double score = 0;
+        QString ignore;
+        const QString autre = FaceId::identifier(signature, &score, ignore);
+        if (!autre.isEmpty() && autre != id.trimmed()) {
+            QMessageBox::warning(this, "Reconnaissance faciale",
+                                 "Ce visage est déjà associé à un autre employé (" + autre + ").");
+            return;
+        }
+        if (!FaceId::enregistrer(id, signature, erreur)) {
+            QMessageBox::warning(this, "Reconnaissance faciale", "Enregistrement impossible :\n" + erreur);
+            return;
+        }
+        QMessageBox::information(this, "Reconnaissance faciale",
+                                 "Visage enregistré. Vous pouvez maintenant vous connecter par visage.");
+    } else if (supprimerBtn && boite.clickedButton() == supprimerBtn) {
+        if (!FaceId::supprimer(id, erreur)) {
+            QMessageBox::warning(this, "Reconnaissance faciale", "Suppression impossible :\n" + erreur);
+            return;
+        }
+        QMessageBox::information(this, "Reconnaissance faciale", "Votre signature faciale a été supprimée.");
     }
 }
 
@@ -597,9 +799,19 @@ void AppShell::loadDashboardStats()
 // previent AppShell quand on clique sur un autre module.
 void AppShell::allerVers(const QString &module)
 {
+    bool connu = false;
+    const SessionManager::Module m = SessionManager::moduleDepuisNom(module, &connu);
+    if (connu && !SessionManager::getInstance().peutAcceder(m)) {
+        QMessageBox::warning(this, "Accès refusé",
+            "Votre rôle (" + SessionManager::getInstance().roleName() +
+            ") ne permet pas d'ouvrir ce module.\nContactez un administrateur.");
+        return;
+    }
+
     if (module.contains("Tableau", Qt::CaseInsensitive)) { afficherDashboard(); return; }
     if (module.contains("Employ",  Qt::CaseInsensitive)) { afficherEmployes();  return; }
 
+#ifdef DEVENA_INTEGRATION
     if (module.contains("quipe", Qt::CaseInsensitive)) {          // Equipes (Alaa)
         if (!equipesPage) {
             equipesPage = new EquipePage;
@@ -607,6 +819,7 @@ void AppShell::allerVers(const QString &module)
             connect(equipesPage, &EquipePage::naviguer, this, &AppShell::allerVers);
             pages->addWidget(equipesPage);
         }
+        appliquerDroitsModule(equipesPage, (int)SessionManager::Module::Equipes);
         pages->setCurrentWidget(equipesPage);
     } else if (module.contains("Projet", Qt::CaseInsensitive)) {  // Projets (Jihene)
         if (!projetsPage) {
@@ -615,6 +828,7 @@ void AppShell::allerVers(const QString &module)
             connect(projetsPage, &MainWindow::naviguer, this, &AppShell::allerVers);
             pages->addWidget(projetsPage);
         }
+        appliquerDroitsModule(projetsPage, (int)SessionManager::Module::Projets);
         pages->setCurrentWidget(projetsPage);
     } else if (module.contains("Particip", Qt::CaseInsensitive)) {   // Participants (Nour)
         if (!participantsPage) {
@@ -623,6 +837,7 @@ void AppShell::allerVers(const QString &module)
             connect(participantsPage, &ModParticipants::MainWindow::naviguer, this, &AppShell::allerVers);
             pages->addWidget(participantsPage);
         }
+        appliquerDroitsModule(participantsPage, (int)SessionManager::Module::Participants);
         pages->setCurrentWidget(participantsPage);
     } else if (module.contains("valuation", Qt::CaseInsensitive)) {  // Evaluations (Amin)
         if (!evaluationsPage) {
@@ -631,11 +846,66 @@ void AppShell::allerVers(const QString &module)
             connect(evaluationsPage, &EvaluationWindow::naviguer, this, &AppShell::allerVers);
             pages->addWidget(evaluationsPage);
         }
+        appliquerDroitsModule(evaluationsPage, (int)SessionManager::Module::Evaluations);
         pages->setCurrentWidget(evaluationsPage);
+    }
+#else
+    QMessageBox::information(this, "Module " + module,
+        "Le module « " + module + " » est développé par un autre membre de l'équipe.\n"
+        "Il est disponible dans l'application intégrée (branche main).");
+#endif
+}
+
+void AppShell::afficherEmployes()
+{
+    if (!SessionManager::getInstance().peutAcceder(SessionManager::Module::Employes)) {
+        QMessageBox::warning(this, "Accès refusé",
+            "La gestion des employés est réservée aux administrateurs.\nVotre rôle : " +
+            SessionManager::getInstance().roleName());
+        return;
+    }
+    pages->setCurrentIndex(2);
+}
+
+// Grise le module Employes pour les roles sans droit
+void AppShell::appliquerDroitsDashboard()
+{
+    const bool ok = SessionManager::getInstance().peutAcceder(SessionManager::Module::Employes);
+    const QString tip = ok ? QString() : "Réservé aux administrateurs";
+    if (m_navEmployes)  { m_navEmployes->setEnabled(ok);  m_navEmployes->setToolTip(tip); }
+    if (m_openEmployes) { m_openEmployes->setEnabled(ok); m_openEmployes->setToolTip(tip); }
+}
+
+// Lecture seule : desactive les boutons d'ecriture des modules pour les roles qui n'ont pas le droit.
+// Les boutons desactives par cette fonction sont reactives si un autre role se connecte ensuite.
+void AppShell::appliquerDroitsModule(QWidget *page, int module)
+{
+    if (!page) return;
+    const bool ecriture = SessionManager::getInstance().peutModifier(static_cast<SessionManager::Module>(module));
+    static const QStringList mots = {"ajouter", "modifier", "supprimer", "nouveau", "nouvelle"};
+    const auto boutons = page->findChildren<QPushButton*>();
+    for (QPushButton *b : boutons) {
+        const QString t = b->text().toLower();
+        bool ecritureBtn = false;
+        for (const QString &w : mots) if (t.contains(w)) { ecritureBtn = true; break; }
+        if (!ecritureBtn) continue;
+        if (!ecriture) {
+            b->setProperty("droitsBloque", true);
+            b->setEnabled(false);
+            b->setToolTip("Lecture seule : votre rôle ne permet pas cette action");
+        } else if (b->property("droitsBloque").toBool()) {
+            b->setProperty("droitsBloque", false);
+            b->setEnabled(true);
+            b->setToolTip(QString());
+        }
     }
 }
 
-void AppShell::afficherEmployes()   { pages->setCurrentIndex(2); }
+void AppShell::ouvrirMotDePasseOublie()
+{
+    MotDePasseOublieDialog dlg(this);
+    dlg.exec();
+}
 void AppShell::afficherDashboard()  { pages->setCurrentIndex(1); }
 void AppShell::deconnecter()
 {
@@ -645,4 +915,14 @@ void AppShell::deconnecter()
     loginError->clear();
     pages->setCurrentIndex(0);
 }
-void AppShell::appliquerTheme()     { qApp->setStyleSheet(theme); }
+// Le reste de l'application (login, autres modules) garde le mode sombre :
+// le mode clair est applique seulement au tableau de bord et au module Employes.
+void AppShell::appliquerTheme()     { qApp->setStyleSheet(construireTheme(false)); }
+
+void AppShell::changerModeClair(bool clair)
+{
+    m_modeClair = clair;
+    if (m_dashboardPage) m_dashboardPage->setStyleSheet(clair ? construireTheme(true) : QString());
+    if (m_btnTheme) m_btnTheme->setText(clair ? "🌙  Mode sombre" : "☀  Mode clair");
+    if (employePage) employePage->setModeSombre(!clair);
+}

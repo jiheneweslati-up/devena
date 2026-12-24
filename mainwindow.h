@@ -1,83 +1,89 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
-#include <QColor>
-#include <QList>
 #include <QMainWindow>
-#include <QPair>
+#include <QWidget>
+#include <QLabel>
+#include <QLineEdit>
+#include <QTableWidget>
+#include <QComboBox>
+#include <QPushButton>
+#include <QVector>
+#include <QString>
+#include <QImage>
+#include <QPixmap>
+#include <QDate>
+#include <QByteArray>
 
-#include "projet.h"
-
-QT_BEGIN_NAMESPACE
-namespace Ui {
-class MainWindow;
-}
-QT_END_NAMESPACE
+#include "equipe.h"
+#include "arduino.h"
 
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
-
+signals:
+    void naviguer(const QString &module);
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
-signals:
-    // Integration : clic sur un autre module dans le menu de gauche
-    void naviguer(const QString &module);
-
-protected:
-    // Sert a dessiner la courbe des statistiques dans ui->graphique
-    bool eventFilter(QObject *objet, QEvent *evenement) override;
 
 private slots:
-    // Boutons CRUD (appellent les fonctions de Projet)
-    void ajouterProjet();
-    void voirProjet(const QString &id);
-    void modifierProjet(const QString &id);
-    void supprimerProjet(const QString &id);
-    void rafraichir();
-
-    // Autres fonctionnalites
-    void annulerDerniereAction();
-    void exporterPdf();
-    void basculerTheme();
+    void update_label();
 
 private:
-    // Une action enregistree pour pouvoir l'annuler avec Ctrl+Z
-    struct Action {
-        enum Type { Ajout, Modification, Suppression } type;
-        Projet avant;   // etat avant l'action (Modification, Suppression)
-        Projet apres;   // etat apres l'action (Ajout)
-    };
+    void creerInterface();
+    int prochainIdEquipe() const;
+    int prochainIdParticipant() const;
+    int meilleureEquipe(const Participant &p) const;
+    void affecterAutomatiquement();
+    void ajouterEquipe();
+    void modifierEquipe(int index);
+    void supprimerEquipe(int index);
+    void ajouterMembre(bool automatique, int indexEquipe = -1);
+    void voirEquipe(int index);
+    void afficherMembresEquipe(int index);
+    QImage creerQR(const QString &code) const;
+    void afficherQR(int index);
+    QImage creerBadge(const Equipe &e, const QString &membres,
+                      const QString &hommes, const QString &femmes) const;
+    void afficherBadge(int index);
+    void afficherEquipes();
+    void afficherOrganigramme();
+    QPixmap creerCourbe() const;
+    QWidget *m_organigramme;
+    void filtrer();
+    void afficherNotification(const QString &texte, bool succes = true);
+    void rafraichir();
+    void exporterPDF();
+    void exporterEquipePDF(int index);
+    void changerModeClair();
+    void trierEquipes();
 
-    // Couleurs du theme courant (sombre ou clair)
-    struct Couleurs {
-        QColor fond, panneau, carte, bordure, texte, discret, accent, accentTexte, badge, danger;
-    };
+    // Envoyer l'ID de l'equipe vers Arduino pour l'ecrire sur RFID
+    void envoyerIdEquipeCarte(int idEquipe);
 
-    // Interface
-    void construireMenu();
-    void configurerTableau();
-    void remplirTableau(const QList<Projet> &projets);
-    bool ouvrirFormulaire(Projet &p, bool modification);   // fenetre Ajouter / Modifier
-    QString prochainId() const;
-    void empiler(const Action &a);
-
-    // Statistiques
-    void mettreAJourStatistiques();
-    void dessinerGraphique();
-
-    // Theme
-    Couleurs couleurs() const;
-    QString feuilleDeStyle() const;
-    void appliquerTheme();
-
-    Ui::MainWindow *ui;
-    QList<Projet> m_projetsAffiches;
-    QList<Action> m_historique;
-    QList<QPair<QString, int>> m_statsThematique;   // points de la courbe
-    bool m_sombre = true;
+private:
+    QTableWidget *m_table;
+    QLineEdit *m_recherche;
+    QComboBox *m_filtre;
+    QComboBox *m_tri = nullptr;
+    QPushButton *m_ordreTri = nullptr;
+    bool m_triCroissant = true;
+    class QLabel *m_notification;
+    QLabel *arduinoStatus;
+    QLabel *rfidLabel;          // Affichage du UID RFID
+    class QLabel *m_courbe;
+    class QLabel *m_totalEquipes;
+    class QLabel *m_totalMembres;
+    class QLabel *m_totalHommes;
+    class QLabel *m_totalFemmes;
+    class QWidget *m_side;
+    Equipe Etmp;
+    QByteArray data;
+    Arduino A;
+    QVector<Equipe> m_equipes;
+    QVector<Participant> m_participants;
+    bool m_modeClair = false;
 };
-
 #endif // MAINWINDOW_H

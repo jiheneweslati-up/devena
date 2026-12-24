@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file>devena.png</file>
+    </qresource>
+</RCC>
