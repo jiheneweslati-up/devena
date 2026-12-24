@@ -1,47 +1,62 @@
+
 QT += core gui widgets sql printsupport charts network multimedia
+
 CONFIG += c++17
+
 TEMPLATE = app
 TARGET = devena
 
-# Application integree Devena :
-#   AppShell (login + tableau de bord) et module Employes : Rayan
-#   module Participants : Nour     -   module Equipes : Alaa
-#   module Projets : Jihene        -   module Evaluations : Amin
+# ==========================================
+# SOURCES
+# ==========================================
+
 SOURCES += \
     main.cpp \
     appshell.cpp \
     connection.cpp \
     SessionManager.cpp \
+    motdepasseoublie.cpp \
+    faceid.cpp \
+    mailer.cpp \
     employee.cpp \
-    participant.cpp \
     equipe.cpp \
-    equipepage.cpp \
-    projet.cpp \
     mainwindow.cpp \
-    evaluation.cpp \
-    evaluationwindow.cpp
+    arduino.cpp \
+    quizarduino.cpp
+
+# ==========================================
+# HEADERS
+# ==========================================
 
 HEADERS += \
     appshell.h \
     connection.h \
     SessionManager.h \
+    motdepasseoublie.h \
+    faceid.h \
+    mailer.h \
     employee.h \
-    participant.h \
     equipe.h \
-    equipepage.h \
-    projet.h \
     mainwindow.h \
-    evaluation.h \
-    evaluationwindow.h
+    arduino.h \
+    quizarduino.h
 
-FORMS += \
-    mainwindow.ui \
-    evaluationwindow.ui
+# ==========================================
+# RESOURCES
+# ==========================================
 
-# Module Participants : lecture des CV au format PDF (si le module Qt PDF est installe)
-greaterThan(QT_MAJOR_VERSION, 5) {
-    qtHaveModule(pdf) {
-        QT += pdf
-        DEFINES += HAS_QTPDF
-    }
+RC_ICONS = devena.ico
+
+RESOURCES += \
+    icons.qrc
+
+# ==========================================
+# ARDUINO
+# ==========================================
+
+DEFINES += QUIZ_SORTIE
+
+qtHaveModule(serialport) {
+    QT += serialport
+    DEFINES += HAS_SERIAL
 }

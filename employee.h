@@ -25,6 +25,7 @@ QString makeStyle(bool dark);
 struct Theme {
     static inline QColor accent{"#08D5E8"};
     static inline QColor accentBg{"#092B3A"};
+    static inline bool   dark{true};          // mode sombre (true) ou clair (false)
 };
 
 struct Employee {
@@ -44,7 +45,7 @@ struct Employee {
 class EmployeeModel : public QAbstractTableModel {
     Q_OBJECT
 public:
-    enum Role { IdRole = Qt::UserRole + 1 };
+    enum Role { IdRole = Qt::UserRole + 1, SortRole = Qt::UserRole + 2 };
     explicit EmployeeModel(QObject* parent = nullptr);
 
     int     rowCount   (const QModelIndex& parent = {}) const override;
@@ -120,6 +121,7 @@ signals:
     void viewClicked  (const QString& id);
     void editClicked  (const QString& id);
     void deleteClicked(const QString& id);
+    void pdfClicked   (const QString& id);
 private:
     static QRect buttonRect(const QRect& cell, int index);
 };
@@ -166,7 +168,9 @@ class EmployeWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit EmployeWindow(QWidget* parent = nullptr);
+    void setModeSombre(bool dark);                // appele par le tableau de bord
 signals:
+    void themeChange(bool dark);                  // l'utilisateur a change de mode ici
     void navigateDashboard();
     void navigateModule(const QString& module);   // "Équipes" ou "Projets"
 
@@ -176,6 +180,7 @@ private slots:
     void onDelete(const QString& id);
     void onView  (const QString& id);
     void exportPdf();
+    void exportFichePdf(const QString& id);
     void toggleTheme();
     void refreshKpis();
 
@@ -196,6 +201,7 @@ private:
     QLabel* m_kActive;   // EV01 — Jury IA
     QLabel* m_kInactive; // EV02 — Jury Web
     QLabel* m_kAdmins;   // EV03 + EV04 — IoT + Sécu
+    QWidget* m_stats = nullptr;   // cartes statistiques (organigramme des employes)
 
     bool m_dark = true;
 };

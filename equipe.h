@@ -60,6 +60,8 @@ public:
 
     // CRUD - Atelier 3
     bool ajouter();
+bool ajouter(const QString &idProjet);
+
     bool modifier();
     bool supprimer(int id);
     QSqlQueryModel *afficher();

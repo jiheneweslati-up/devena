@@ -22,6 +22,15 @@ public:
     /** Returns the human-readable jury name for the stored POSTE code. */
     QString posteName()  const;
 
+    // ---- Droits d'acces (selon le POSTE) --------------------------------
+    enum class Module { Dashboard, Employes, Participants, Equipes, Projets, Evaluations };
+
+    bool    isAdmin() const;                       // POSTE = ADMIN
+    bool    peutAcceder(Module m) const;           // ouvrir le module
+    bool    peutModifier(Module m) const;          // ajouter / modifier / supprimer
+    QString roleName() const;                      // "Administrateur" / "Jury ..."
+    static Module moduleDepuisNom(const QString &nom, bool *ok = nullptr);
+
 private:
     SessionManager() = default;
     ~SessionManager()  = default;
