@@ -1,5 +1,5 @@
-#ifndef MAINWINDOW_H
-#define MAINWINDOW_H
+#ifndef EQUIPESWINDOW_H
+#define EQUIPESWINDOW_H
 
 #include <QMainWindow>
 #include <QWidget>
@@ -16,17 +16,19 @@
 #include <QByteArray>
 
 #include "equipe.h"
-#include "arduino.h"
+#include "arduinorfid.h"
 
-class MainWindow : public QMainWindow
+class EquipesWindow : public QMainWindow
 {
     Q_OBJECT
 signals:
     void naviguer(const QString &module);
 public:
-    explicit MainWindow(QWidget *parent = nullptr);
-    ~MainWindow() override;
+    explicit EquipesWindow(QWidget *parent = nullptr);
+    ~EquipesWindow() override;
 
+    void actualiser();                      // relit la base quand on revient sur la page
+    void activerArduino(bool actif);        // un seul module a la fois peut utiliser le port USB
 
 private slots:
     void update_label();
@@ -35,7 +37,7 @@ private:
     void creerInterface();
     int prochainIdEquipe() const;
     int prochainIdParticipant() const;
-    int meilleureEquipe(const Participant &p) const;
+    int meilleureEquipe(const MembreEquipe &p) const;
     void affecterAutomatiquement();
     void ajouterEquipe();
     void modifierEquipe(int index);
@@ -81,9 +83,9 @@ private:
     class QWidget *m_side;
     Equipe Etmp;
     QByteArray data;
-    Arduino A;
+    ArduinoRfid A;
     QVector<Equipe> m_equipes;
-    QVector<Participant> m_participants;
+    QVector<MembreEquipe> m_participants;
     bool m_modeClair = false;
 };
 #endif // MAINWINDOW_H

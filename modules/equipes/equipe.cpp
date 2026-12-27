@@ -66,7 +66,7 @@ double Equipe::ageMoyen() const
     return m_ageMoyen;
 }
 
-const QVector<Participant> &Equipe::membres() const
+const QVector<MembreEquipe> &Equipe::membres() const
 {
     return m_membres;
 }
@@ -99,12 +99,12 @@ void Equipe::setAgeMoyen(double age)
 // AJOUTER MEMBRE
 // ==========================================
 
-bool Equipe::ajouter(const Participant &p)
+bool Equipe::ajouter(const MembreEquipe &p)
 {
     if (pleine())
         return false;
 
-    for (const Participant &m : m_membres)
+    for (const MembreEquipe &m : m_membres)
     {
         if (m.id == p.id)
             return false;
@@ -114,7 +114,7 @@ bool Equipe::ajouter(const Participant &p)
 
     int totalAge = 0;
 
-    for (const Participant &m : m_membres)
+    for (const MembreEquipe &m : m_membres)
         totalAge += m.age;
 
     m_ageMoyen = m_membres.isEmpty()
@@ -178,7 +178,7 @@ int Equipe::hommes() const
 {
     int total = 0;
 
-    for (const Participant &p : m_membres)
+    for (const MembreEquipe &p : m_membres)
     {
         if (p.sexe.compare("Homme", Qt::CaseInsensitive) == 0)
             total++;
@@ -195,7 +195,7 @@ int Equipe::femmes() const
 {
     int total = 0;
 
-    for (const Participant &p : m_membres)
+    for (const MembreEquipe &p : m_membres)
     {
         if (p.sexe.compare("Femme", Qt::CaseInsensitive) == 0)
             total++;
@@ -210,7 +210,7 @@ int Equipe::femmes() const
 
 bool Equipe::aCompetence(const QString &c) const
 {
-    for (const Participant &p : m_membres)
+    for (const MembreEquipe &p : m_membres)
     {
         if (p.competence.compare(c, Qt::CaseInsensitive) == 0)
             return true;
@@ -255,7 +255,7 @@ bool Equipe::ajouter(const QString &idProjet)
 
     QStringList competences;
 
-    for (const Participant &p : m_membres)
+    for (const MembreEquipe &p : m_membres)
     {
         QString comp = p.competence.trimmed();
 
@@ -464,7 +464,9 @@ QSqlQueryModel *Equipe::afficher()
 {
     QSqlQueryModel *model = new QSqlQueryModel();
 
-    model->setQuery("SELECT * FROM EQUIPES");
+    // Colonnes nommees : l'affichage ne depend pas de leur ordre dans la table
+    model->setQuery("SELECT ID_EQUIPE, NOM_EQUIPE, NB_MEMBRES, CAPACITE_MAX, "
+                    "SEXE, AGE, COMPETENCES, DATE_CREATION FROM EQUIPES");
 
     model->setHeaderData(
         0, Qt::Horizontal, QObject::tr("ID Equipe"));

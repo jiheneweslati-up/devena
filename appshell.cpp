@@ -3,10 +3,10 @@
 // Modules des autres membres : presents seulement dans l'application integree (branche main).
 // Le .pro de l'integration definit DEVENA_INTEGRATION ; la branche Rayan compile sans eux.
 #ifdef DEVENA_INTEGRATION
-#include "equipepage.h"      // module Equipes (Alaa)
-#include "mainwindow.h"      // module Projets (Jihene)
-#include "participant.h"     // module Participants (Nour)
-#include "evaluationwindow.h" // module Evaluations (Amin)
+#include "modules/equipes/equipeswindow.h"           // module Equipes (Alaa)
+#include "modules/projets/projetswindow.h"           // module Projets (Jihene)
+#include "modules/participants/participant.h"        // module Participants (Nour)
+#include "modules/evaluations/evaluationswindow.h"   // module Evaluations (Amin)
 #endif
 #include "connection.h"      // Singleton de connexion Oracle/ODBC
 #include "SessionManager.h"
@@ -320,6 +320,7 @@ AppShell::AppShell(QWidget *parent) : QWidget(parent) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0,0,0,0);
     layout->addWidget(pages);
+    connect(pages, &QStackedWidget::currentChanged, this, [this] { partagerArduino(); });
 
     pages->addWidget(creerLoginPage());
     pages->addWidget(creerDashboardPage());
@@ -332,9 +333,7 @@ AppShell::AppShell(QWidget *parent) : QWidget(parent) {
     // Le bouton de theme du module Employes garde le tableau de bord synchronise
     connect(employePage, &EmployeWindow::themeChange, this, [this](bool sombre) { changerModeClair(!sombre); });
 
-    appliquerTheme();
-    // Mode sombre par defaut a chaque lancement
-    changerModeClair(false);
+    appliquerTheme();   // mode sombre par defaut a chaque lancement
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -814,37 +813,45 @@ void AppShell::allerVers(const QString &module)
 #ifdef DEVENA_INTEGRATION
     if (module.contains("quipe", Qt::CaseInsensitive)) {          // Equipes (Alaa)
         if (!equipesPage) {
-            equipesPage = new EquipePage;
+            equipesPage = new EquipesWindow;
             equipesPage->setWindowFlags(Qt::Widget);
-            connect(equipesPage, &EquipePage::naviguer, this, &AppShell::allerVers);
+            connect(equipesPage, &EquipesWindow::naviguer, this, &AppShell::allerVers);
             pages->addWidget(equipesPage);
+        } else {
+            equipesPage->actualiser();
         }
         appliquerDroitsModule(equipesPage, (int)SessionManager::Module::Equipes);
         pages->setCurrentWidget(equipesPage);
     } else if (module.contains("Projet", Qt::CaseInsensitive)) {  // Projets (Jihene)
         if (!projetsPage) {
-            projetsPage = new MainWindow;
+            projetsPage = new ProjetsWindow;
             projetsPage->setWindowFlags(Qt::Widget);
-            connect(projetsPage, &MainWindow::naviguer, this, &AppShell::allerVers);
+            connect(projetsPage, &ProjetsWindow::naviguer, this, &AppShell::allerVers);
             pages->addWidget(projetsPage);
+        } else {
+            projetsPage->actualiser();
         }
         appliquerDroitsModule(projetsPage, (int)SessionManager::Module::Projets);
         pages->setCurrentWidget(projetsPage);
     } else if (module.contains("Particip", Qt::CaseInsensitive)) {   // Participants (Nour)
         if (!participantsPage) {
-            participantsPage = new ModParticipants::MainWindow;
+            participantsPage = new ParticipantsWindow;
             participantsPage->setWindowFlags(Qt::Widget);
-            connect(participantsPage, &ModParticipants::MainWindow::naviguer, this, &AppShell::allerVers);
+            connect(participantsPage, &ParticipantsWindow::naviguer, this, &AppShell::allerVers);
             pages->addWidget(participantsPage);
+        } else {
+            participantsPage->actualiser();
         }
         appliquerDroitsModule(participantsPage, (int)SessionManager::Module::Participants);
         pages->setCurrentWidget(participantsPage);
     } else if (module.contains("valuation", Qt::CaseInsensitive)) {  // Evaluations (Amin)
         if (!evaluationsPage) {
-            evaluationsPage = new EvaluationWindow;
+            evaluationsPage = new EvaluationsWindow;
             evaluationsPage->setWindowFlags(Qt::Widget);
-            connect(evaluationsPage, &EvaluationWindow::naviguer, this, &AppShell::allerVers);
+            connect(evaluationsPage, &EvaluationsWindow::naviguer, this, &AppShell::allerVers);
             pages->addWidget(evaluationsPage);
+        } else {
+            evaluationsPage->actualiser();
         }
         appliquerDroitsModule(evaluationsPage, (int)SessionManager::Module::Evaluations);
         pages->setCurrentWidget(evaluationsPage);
@@ -906,7 +913,25 @@ void AppShell::ouvrirMotDePasseOublie()
     MotDePasseOublieDialog dlg(this);
     dlg.exec();
 }
-void AppShell::afficherDashboard()  { pages->setCurrentIndex(1); }
+void AppShell::afficherDashboard()
+{
+    loadDashboardStats();   // les autres modules ont pu modifier la base
+    pages->setCurrentIndex(1);
+}
+
+// Une seule carte et un seul port USB : on libere d'abord le module quitte,
+// puis on ouvre le port pour le module affiche.
+void AppShell::partagerArduino()
+{
+#ifdef DEVENA_INTEGRATION
+    QWidget *page = pages->currentWidget();
+    if (equipesPage && page != equipesPage) equipesPage->activerArduino(false);
+    if (projetsPage && page != projetsPage) projetsPage->activerArduino(false);
+    if (equipesPage && page == equipesPage) equipesPage->activerArduino(true);
+    if (projetsPage && page == projetsPage) projetsPage->activerArduino(true);
+#endif
+}
+
 void AppShell::deconnecter()
 {
     SessionManager::getInstance().clear();
@@ -914,15 +939,32 @@ void AppShell::deconnecter()
     passwordEdit->clear();
     loginError->clear();
     pages->setCurrentIndex(0);
+#ifdef DEVENA_INTEGRATION
+    // Nouvelle session : on repart de pages neuves (droits, historique d'annulation, port USB)
+    const QList<QWidget *> modules = {equipesPage, projetsPage, participantsPage, evaluationsPage};
+    for (QWidget *page : modules) {
+        if (!page) continue;
+        pages->removeWidget(page);
+        page->deleteLater();
+    }
+    equipesPage = nullptr;
+    projetsPage = nullptr;
+    participantsPage = nullptr;
+    evaluationsPage = nullptr;
+#endif
 }
-// Le reste de l'application (login, autres modules) garde le mode sombre :
-// le mode clair est applique seulement au tableau de bord et au module Employes.
-void AppShell::appliquerTheme()     { qApp->setStyleSheet(construireTheme(false)); }
+// Le theme est pose page par page (login, tableau de bord) et jamais sur toute l'application :
+// chaque module garde ainsi exactement son propre style.
+void AppShell::appliquerTheme()
+{
+    pages->widget(0)->setStyleSheet(construireTheme(false));   // login : toujours sombre
+    changerModeClair(m_modeClair);
+}
 
 void AppShell::changerModeClair(bool clair)
 {
     m_modeClair = clair;
-    if (m_dashboardPage) m_dashboardPage->setStyleSheet(clair ? construireTheme(true) : QString());
+    if (m_dashboardPage) m_dashboardPage->setStyleSheet(construireTheme(clair));
     if (m_btnTheme) m_btnTheme->setText(clair ? "🌙  Mode sombre" : "☀  Mode clair");
     if (employePage) employePage->setModeSombre(!clair);
 }

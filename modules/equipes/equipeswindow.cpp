@@ -1,5 +1,6 @@
-#include "mainwindow.h"
-#include "arduino.h"
+#include "equipeswindow.h"
+#include "arduinorfid.h"
+#include "modules/droits.h"
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QDialog>
@@ -262,7 +263,7 @@ QPushButton#iconButton {
    SCORE
    ===================================================== */
 
-double scoreEquipe(const Equipe &e, const Participant &p)
+double scoreEquipe(const Equipe &e, const MembreEquipe &p)
 {
     if (e.pleine())
         return -1000000.0;
@@ -312,7 +313,7 @@ double scoreEquipe(const Equipe &e, const Participant &p)
 /* =====================================================
    CONSTRUCTEUR
    ===================================================== */
-MainWindow::MainWindow(QWidget *parent)
+EquipesWindow::EquipesWindow(QWidget *parent)
     : QMainWindow(parent),
     m_table(nullptr),
     m_recherche(nullptr),
@@ -334,6 +335,33 @@ MainWindow::MainWindow(QWidget *parent)
     setStyleSheet(STYLE_DARK);
 
     creerInterface();
+
+    // Lecture périodique des données envoyées par Arduino
+    // (le port est ouvert par activerArduino() quand la page est affichée)
+    QTimer *timerArduino = new QTimer(this);
+
+    connect(timerArduino, &QTimer::timeout,
+            this, &EquipesWindow::update_label);
+
+    timerArduino->start(50);
+
+    rafraichir();
+}
+void EquipesWindow::actualiser()
+{
+    rafraichir();
+}
+void EquipesWindow::activerArduino(bool actif)
+{
+    if (!actif)
+    {
+        A.close_arduino();
+        data.clear();
+        arduinoStatus->setText("Arduino : Non connecte");
+        return;
+    }
+    if (A.isConnected())
+        return;
 
     int ret = A.connect_arduino();
     switch(ret)
@@ -360,22 +388,12 @@ MainWindow::MainWindow(QWidget *parent)
     {
         arduinoStatus->setText("Arduino : Non connecte");
     }
-
-    // Lecture périodique des données envoyées par Arduino
-    QTimer *timerArduino = new QTimer(this);
-
-    connect(timerArduino, &QTimer::timeout,
-            this, &MainWindow::update_label);
-
-    timerArduino->start(50);
-
-    rafraichir();
 }
-MainWindow::~MainWindow()
+EquipesWindow::~EquipesWindow()
 {
     A.close_arduino();
 }
-void MainWindow::update_label()
+void EquipesWindow::update_label()
 {
     data += A.read_from_arduino();
 
@@ -396,7 +414,7 @@ void MainWindow::update_label()
     }
 }
 // Envoyer l'ID de l'equipe vers Arduino pour l'enregistrer sur la carte RFID
-void MainWindow::envoyerIdEquipeCarte(int idEquipe)
+void EquipesWindow::envoyerIdEquipeCarte(int idEquipe)
 {
     if (!A.isConnected())
     {
@@ -414,7 +432,7 @@ void MainWindow::envoyerIdEquipeCarte(int idEquipe)
    INTERFACE
    ===================================================== */
 
-void MainWindow::creerInterface()
+void EquipesWindow::creerInterface()
 {
     QWidget *central = new QWidget(this);
     setCentralWidget(central);
@@ -487,7 +505,11 @@ void MainWindow::creerInterface()
         }
         else
         {
-            b->setEnabled(false);
+            // Application integree : AppShell ouvre le module demande
+            const QString module = menu[i];
+            b->setCursor(Qt::PointingHandCursor);
+            connect(b, &QPushButton::clicked, this,
+                    [this, module]() { emit naviguer(module); });
         }
 
         sl->addWidget(b);
@@ -532,7 +554,8 @@ void MainWindow::creerInterface()
     header->addLayout(titles);
     header->addStretch();
 
-    QLabel *user = new QLabel("Alaa\nParticipant");
+    const SessionManager &session = SessionManager::getInstance();
+    QLabel *user = new QLabel(session.getPrenom() + " " + session.getNom() + "\n" + session.roleName());
     user->setObjectName("userLabel");
 
     header->addWidget(user);
@@ -764,7 +787,7 @@ void MainWindow::creerInterface()
    IDS
    ===================================================== */
 
-int MainWindow::prochainIdEquipe() const
+int EquipesWindow::prochainIdEquipe() const
 {
     int id = 0;
     for (const Equipe &e : m_equipes)
@@ -772,10 +795,10 @@ int MainWindow::prochainIdEquipe() const
     return id + 1;
 }
 
-int MainWindow::prochainIdParticipant() const
+int EquipesWindow::prochainIdParticipant() const
 {
     int id = 0;
-    for (const Participant &p : m_participants)
+    for (const MembreEquipe &p : m_participants)
         id = qMax(id, p.id);
     return id + 1;
 }
@@ -784,7 +807,7 @@ int MainWindow::prochainIdParticipant() const
    MEILLEURE EQUIPE
    ===================================================== */
 
-int MainWindow::meilleureEquipe(const Participant &p) const
+int EquipesWindow::meilleureEquipe(const MembreEquipe &p) const
 {
     int bestIndex = -1;
     double bestScore = -1000000.0;
@@ -806,7 +829,7 @@ int MainWindow::meilleureEquipe(const Participant &p) const
    AFFICHER NOTIFICATION
    ===================================================== */
 
-void MainWindow::afficherNotification(const QString &texte, bool succes)
+void EquipesWindow::afficherNotification(const QString &texte, bool succes)
 {
     m_notification->setText(texte);
     m_notification->setStyleSheet(
@@ -834,11 +857,12 @@ void MainWindow::afficherNotification(const QString &texte, bool succes)
    AFFECTATION
    ===================================================== */
 
-void MainWindow::affecterAutomatiquement(){
+void EquipesWindow::affecterAutomatiquement(){
+    if (ecritureRefusee(this, SessionManager::Module::Equipes)) return;
     for (Equipe &e : m_equipes)
         e.vider();
 
-    for (const Participant &p : m_participants)
+    for (const MembreEquipe &p : m_participants)
     {
         int i = meilleureEquipe(p);
         if (i >= 0)
@@ -884,7 +908,7 @@ bool ouvrirPopupGestionEquipe(
     int idEquipe,
     int prochainId,
     QString &nomEquipe,
-    QVector<Participant> &membres,
+    QVector<MembreEquipe> &membres,
     bool lectureSeule)
 {
     Q_UNUSED(prochainId);
@@ -1217,7 +1241,7 @@ bool ouvrirPopupAjoutEquipe(
     QWidget *parent,
     int idEquipe,
     QString &nomEquipe,
-    QVector<Participant> &membres,
+    QVector<MembreEquipe> &membres,
     QString &idProjet)
 {
     QDialog dialog(parent);
@@ -1475,12 +1499,13 @@ bool ouvrirPopupAjoutEquipe(
    AJOUT EQUIPE
    ===================================================== */
 
-void MainWindow::ajouterEquipe()
+void EquipesWindow::ajouterEquipe()
 {
+    if (ecritureRefusee(this, SessionManager::Module::Equipes)) return;
 
 
     QString nom;
-    QVector<Participant> membres;
+    QVector<MembreEquipe> membres;
     QString idProjet;
 
     if (!ouvrirPopupAjoutEquipe(
@@ -1506,7 +1531,7 @@ void MainWindow::ajouterEquipe()
     // Instanciation d'un objet Equipe
     Equipe nouvelleEquipe(prochainIdEquipe(), nom);
 
-    for (const Participant &p : membres)
+    for (const MembreEquipe &p : membres)
     {
         nouvelleEquipe.ajouter(p);
     }
@@ -1516,7 +1541,7 @@ void MainWindow::ajouterEquipe()
 
     if (test)
     {
-        for (const Participant &p : membres)
+        for (const MembreEquipe &p : membres)
             m_participants.append(p);
 
         rafraichir();
@@ -1537,13 +1562,14 @@ void MainWindow::ajouterEquipe()
    MODIFIER
    ===================================================== */
 
-void MainWindow::modifierEquipe(int index)
+void EquipesWindow::modifierEquipe(int index)
 {
+    if (ecritureRefusee(this, SessionManager::Module::Equipes)) return;
     if (index < 0 || index >= m_equipes.size())
         return;
 
     QString nom;
-    QVector<Participant> membres;
+    QVector<MembreEquipe> membres;
 
     if (!ouvrirPopupGestionEquipe(
             this,
@@ -1601,8 +1627,9 @@ void MainWindow::modifierEquipe(int index)
    FORMULAIRE VERTICAL
    ===================================================== */
 
-void MainWindow::supprimerEquipe(int index)
+void EquipesWindow::supprimerEquipe(int index)
 {
+    if (ecritureRefusee(this, SessionManager::Module::Equipes)) return;
     if (index < 0 || index >= m_equipes.size())
         return;
 
@@ -1905,7 +1932,7 @@ void MainWindow::supprimerEquipe(int index)
    FORMULAIRE VERTICAL
    ===================================================== */
 
-void MainWindow::voirEquipe(int index)
+void EquipesWindow::voirEquipe(int index)
 {
     if (index < 0 || index >= m_equipes.size())
         return;
@@ -2151,7 +2178,7 @@ void MainWindow::voirEquipe(int index)
 /* =====================================================
    QR
    ===================================================== */
-QImage MainWindow::creerQR(const QString &code) const
+QImage EquipesWindow::creerQR(const QString &code) const
 {
     const int n = 21;
     const int scale = 8;
@@ -2471,7 +2498,7 @@ QImage MainWindow::creerQR(const QString &code) const
 /* =====================================================
    AFFICHER QR
    ===================================================== */
-void MainWindow::afficherQR(int index)
+void EquipesWindow::afficherQR(int index)
 {
     if (index < 0 || index >= m_equipes.size())
         return;
@@ -2621,7 +2648,7 @@ void MainWindow::afficherQR(int index)
    BADGE - DESIGN DEVENA
    ===================================================== */
 
-QImage MainWindow::creerBadge(const Equipe &e,
+QImage EquipesWindow::creerBadge(const Equipe &e,
                               const QString &membres,
                               const QString &hommes,
                               const QString &femmes) const
@@ -2759,7 +2786,7 @@ QImage MainWindow::creerBadge(const Equipe &e,
    AFFICHER BADGE
    ===================================================== */
 
-void MainWindow::afficherBadge(int index)
+void EquipesWindow::afficherBadge(int index)
 {
     if (index < 0 || index >= m_equipes.size())
         return;
@@ -2899,7 +2926,7 @@ void MainWindow::afficherBadge(int index)
    AFFICHER EQUIPES
    ===================================================== */
 
-void MainWindow::afficherEquipes()
+void EquipesWindow::afficherEquipes()
 {
     // Appel de la méthode afficher() du Modèle
     QSqlQueryModel *model = Etmp.afficher();
@@ -3115,7 +3142,7 @@ void MainWindow::afficherEquipes()
 
 
 
-void MainWindow::afficherMembresEquipe(int index)
+void EquipesWindow::afficherMembresEquipe(int index)
 {
     if (index < 0 || index >= m_equipes.size())
         return;
@@ -3543,7 +3570,7 @@ void MainWindow::afficherMembresEquipe(int index)
    COURBE (Corrigée : à 0.0 s'il n'y a pas de membres)
    ===================================================== */
 
-QPixmap MainWindow::creerCourbe() const
+QPixmap EquipesWindow::creerCourbe() const
 {
     const int W = 1000;
     const int H = 170;
@@ -3707,7 +3734,7 @@ private:
    ===================================================== */
 
 
-void MainWindow::afficherOrganigramme()
+void EquipesWindow::afficherOrganigramme()
 {
     if (!m_organigramme)
         return;
@@ -4257,7 +4284,7 @@ void MainWindow::afficherOrganigramme()
    EXPORT PDF : TABLEAU DES EQUIPES - DESIGN DEVENA
    ===================================================== */
 
-void MainWindow::exporterPDF()
+void EquipesWindow::exporterPDF()
 {
     QString file = QFileDialog::getSaveFileName(
         this,
@@ -4557,7 +4584,7 @@ void MainWindow::exporterPDF()
    EXPORT PDF : FICHE EQUIPE - DESIGN DEVENA
    ===================================================== */
 
-void MainWindow::exporterEquipePDF(int index)
+void EquipesWindow::exporterEquipePDF(int index)
 {
     if (index < 0 || index >= m_table->rowCount())
         return;
@@ -4854,7 +4881,7 @@ void MainWindow::exporterEquipePDF(int index)
    MODE CLAIR
    ===================================================== */
 
-void MainWindow::changerModeClair()
+void EquipesWindow::changerModeClair()
 {
     m_modeClair = !m_modeClair;
 
@@ -4944,7 +4971,7 @@ void MainWindow::changerModeClair()
 // FILTRER LES EQUIPES
 // ==========================================
 
-void MainWindow::filtrer()
+void EquipesWindow::filtrer()
 {
     QString recherche = m_recherche->text().trimmed().toLower();
     QString filtre = m_filtre->currentText();
@@ -4982,7 +5009,7 @@ void MainWindow::filtrer()
         m_table->setRowHidden(i, !visible);
     }
 }
-void MainWindow::trierEquipes()
+void EquipesWindow::trierEquipes()
 {
     if (!m_table || !m_tri)
         return;
@@ -5044,7 +5071,7 @@ void MainWindow::trierEquipes()
 /* =====================================================
    RAFRAICHIR
    ===================================================== */
-void MainWindow::rafraichir()
+void EquipesWindow::rafraichir()
 {
     afficherEquipes();
     afficherOrganigramme();

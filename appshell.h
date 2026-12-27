@@ -6,10 +6,10 @@ class QLineEdit;
 class QLabel;
 class QPushButton;
 class EmployeWindow;
-class EquipePage;
-class EvaluationWindow;                     // module Evaluations (Amin)
-namespace ModParticipants { class MainWindow; }   // module Participants (Nour)
-class MainWindow;      // module Projets (Jihene)
+class EquipesWindow;        // module Equipes (Alaa)
+class ProjetsWindow;        // module Projets (Jihene)
+class ParticipantsWindow;   // module Participants (Nour)
+class EvaluationsWindow;    // module Evaluations (Amin)
 
 class AppShell : public QWidget {
     Q_OBJECT
@@ -29,6 +29,7 @@ private:
     void     loadDashboardStats();   // runs Oracle queries and updates stat cards
     void     appliquerDroitsDashboard();       // active/desactive les entrees selon le role
     void     appliquerDroitsModule(QWidget *page, int module);   // lecture seule pour les roles limites
+    void     partagerArduino();                // le port USB va au module affiche
     void     ouvrirMotDePasseOublie();
     void     connexionVisage();                // connexion par reconnaissance faciale
     void     gererMonVisage();                 // enregistrer / supprimer son visage
@@ -46,10 +47,11 @@ private:
     QLabel         *loginError   = nullptr;
     QLabel         *welcomeLabel = nullptr;
     EmployeWindow  *employePage  = nullptr;
-    EquipePage     *equipesPage  = nullptr;   // module Equipes (Alaa), cree au premier clic
-    MainWindow     *projetsPage  = nullptr;   // module Projets (Jihene), cree au premier clic
-    ModParticipants::MainWindow *participantsPage = nullptr;   // module Participants (Nour)
-    EvaluationWindow            *evaluationsPage  = nullptr;   // module Evaluations (Amin)
+    // Modules crees au premier clic, supprimes a la deconnexion
+    EquipesWindow      *equipesPage      = nullptr;
+    ProjetsWindow      *projetsPage      = nullptr;
+    ParticipantsWindow *participantsPage = nullptr;
+    EvaluationsWindow  *evaluationsPage  = nullptr;
 
     // Droits d'acces / securite du login
     QPushButton    *m_navEmployes  = nullptr;

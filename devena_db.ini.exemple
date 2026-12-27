@@ -1,0 +1,10 @@
+; Connexion Oracle de ce PC.
+; 1. Copiez ce fichier sous le nom devena_db.ini, dans le dossier du projet.
+; 2. Mettez entre guillemets le mot de passe de votre compte Oracle.
+; NE POUSSEZ JAMAIS devena_db.ini SUR GITHUB : il contient un mot de passe.
+
+[oracle]
+; source de donnees ODBC (64 bits) creee dans Windows
+dsn=devena
+utilisateur=devena
+mot_de_passe="votre mot de passe"
