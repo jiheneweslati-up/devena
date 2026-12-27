@@ -15,7 +15,8 @@ inline bool ecritureRefusee(QWidget *parent, SessionManager::Module module)
         return false;
     QMessageBox::warning(parent, "Lecture seule",
                          "Votre rôle (" + SessionManager::getInstance().roleName()
-                             + ") ne permet pas de modifier ce module.");
+                             + ") ne permet pas de modifier ce module.\n"
+                             "Connectez-vous avec un compte administrateur.");
     return true;
 }
 

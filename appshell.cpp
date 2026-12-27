@@ -820,7 +820,6 @@ void AppShell::allerVers(const QString &module)
         } else {
             equipesPage->actualiser();
         }
-        appliquerDroitsModule(equipesPage, (int)SessionManager::Module::Equipes);
         pages->setCurrentWidget(equipesPage);
     } else if (module.contains("Projet", Qt::CaseInsensitive)) {  // Projets (Jihene)
         if (!projetsPage) {
@@ -831,7 +830,6 @@ void AppShell::allerVers(const QString &module)
         } else {
             projetsPage->actualiser();
         }
-        appliquerDroitsModule(projetsPage, (int)SessionManager::Module::Projets);
         pages->setCurrentWidget(projetsPage);
     } else if (module.contains("Particip", Qt::CaseInsensitive)) {   // Participants (Nour)
         if (!participantsPage) {
@@ -842,7 +840,6 @@ void AppShell::allerVers(const QString &module)
         } else {
             participantsPage->actualiser();
         }
-        appliquerDroitsModule(participantsPage, (int)SessionManager::Module::Participants);
         pages->setCurrentWidget(participantsPage);
     } else if (module.contains("valuation", Qt::CaseInsensitive)) {  // Evaluations (Amin)
         if (!evaluationsPage) {
@@ -853,7 +850,6 @@ void AppShell::allerVers(const QString &module)
         } else {
             evaluationsPage->actualiser();
         }
-        appliquerDroitsModule(evaluationsPage, (int)SessionManager::Module::Evaluations);
         pages->setCurrentWidget(evaluationsPage);
     }
 #else
@@ -881,31 +877,6 @@ void AppShell::appliquerDroitsDashboard()
     const QString tip = ok ? QString() : "Réservé aux administrateurs";
     if (m_navEmployes)  { m_navEmployes->setEnabled(ok);  m_navEmployes->setToolTip(tip); }
     if (m_openEmployes) { m_openEmployes->setEnabled(ok); m_openEmployes->setToolTip(tip); }
-}
-
-// Lecture seule : desactive les boutons d'ecriture des modules pour les roles qui n'ont pas le droit.
-// Les boutons desactives par cette fonction sont reactives si un autre role se connecte ensuite.
-void AppShell::appliquerDroitsModule(QWidget *page, int module)
-{
-    if (!page) return;
-    const bool ecriture = SessionManager::getInstance().peutModifier(static_cast<SessionManager::Module>(module));
-    static const QStringList mots = {"ajouter", "modifier", "supprimer", "nouveau", "nouvelle"};
-    const auto boutons = page->findChildren<QPushButton*>();
-    for (QPushButton *b : boutons) {
-        const QString t = b->text().toLower();
-        bool ecritureBtn = false;
-        for (const QString &w : mots) if (t.contains(w)) { ecritureBtn = true; break; }
-        if (!ecritureBtn) continue;
-        if (!ecriture) {
-            b->setProperty("droitsBloque", true);
-            b->setEnabled(false);
-            b->setToolTip("Lecture seule : votre rôle ne permet pas cette action");
-        } else if (b->property("droitsBloque").toBool()) {
-            b->setProperty("droitsBloque", false);
-            b->setEnabled(true);
-            b->setToolTip(QString());
-        }
-    }
 }
 
 void AppShell::ouvrirMotDePasseOublie()
