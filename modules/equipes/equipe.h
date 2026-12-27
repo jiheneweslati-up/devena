@@ -8,7 +8,7 @@
 #include <QSqlQuery>
 #include <QSqlQueryModel>
 
-struct Participant
+struct MembreEquipe
 {
     int id;
     QString nom;
@@ -44,7 +44,7 @@ public:
     void setAgeMoyen(double age);
 
     // Gestion des membres
-    bool ajouter(const Participant &p);
+    bool ajouter(const MembreEquipe &p);
     bool supprimerMembre(int id);
     void vider();
 
@@ -56,7 +56,7 @@ public:
     bool aCompetence(const QString &c) const;
     QString statut() const;
 
-    const QVector<Participant> &membres() const;
+    const QVector<MembreEquipe> &membres() const;
 
     // CRUD - Atelier 3
     bool ajouter();
@@ -75,7 +75,7 @@ private:
     int m_idProjet;
     int m_idEvaluation;
 
-    QVector<Participant> m_membres;
+    QVector<MembreEquipe> m_membres;
 };
 
 #endif // EQUIPE_H

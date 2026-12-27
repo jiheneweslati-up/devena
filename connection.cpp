@@ -1,5 +1,9 @@
 #include "connection.h"
 
+#include <QCoreApplication>
+#include <QDir>
+#include <QSettings>
+
 // Ctor
 // Initialise l'attribut `db` avec le driver ODBC (Oracle).
 // Utilise un nom de connexion unique "devena_conn" pour éviter les conflits
@@ -34,9 +38,18 @@ Connection& Connection::createInstance() {
 
 
 bool Connection::createConnection() {
-    db.setDatabaseName("devena");           // Nom du DSN ODBC configuré dans Windows
-    db.setUserName("devena");               // Nom d'utilisateur Oracle
-    db.setPassword("esprit2006");           // Mot de passe Oracle
+    // Reglages propres a chaque PC : devena_db.ini (non suivi par git), cherche a cote de
+    // l'executable puis dans les dossiers parents. Sans ce fichier : valeurs par defaut.
+    QString chemin;
+    QDir dossier(QCoreApplication::applicationDirPath());
+    for (int niveau = 0; niveau < 5 && chemin.isEmpty(); ++niveau) {
+        if (dossier.exists("devena_db.ini")) chemin = dossier.filePath("devena_db.ini");
+        else if (!dossier.cdUp()) break;
+    }
+    const QSettings reglages(chemin, QSettings::IniFormat);
+    db.setDatabaseName(reglages.value("oracle/dsn", "devena").toString());          // source ODBC de Windows
+    db.setUserName(reglages.value("oracle/utilisateur", "devena").toString());
+    db.setPassword(reglages.value("oracle/mot_de_passe", "esprit2006").toString());
 
     if (db.open()) {
         // Les modules Equipes (Alaa) et Projets (Jihene) utilisent la connexion
@@ -46,10 +59,12 @@ bool Connection::createConnection() {
             defaut.setDatabaseName(db.databaseName());
             defaut.setUserName(db.userName());
             defaut.setPassword(db.password());
+            // Les NUMBER Oracle sont lus en double (evite "4,6" / "4.6" dans les Evaluations)
+            defaut.setNumericalPrecisionPolicy(QSql::LowPrecisionDouble);
             if (!defaut.open())
                 qDebug() << "[Devena] Connexion par defaut non ouverte :" << defaut.lastError().text();
         }
-        qDebug() << "[Devena] Connexion Oracle/ODBC établie via DSN : Source_ProjetC++";
+        qDebug() << "[Devena] Connexion Oracle/ODBC établie via DSN :" << db.databaseName();
         return true;
     }
 

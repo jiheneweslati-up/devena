@@ -19,3 +19,6 @@ smtp_config.ini
 # Reconnaissance faciale : modeles telecharges par installer_faceid.bat, cache Python
 faceid/models/
 __pycache__/
+
+# Connexion Oracle de ce PC : contient un mot de passe
+devena_db.ini
