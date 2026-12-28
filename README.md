@@ -25,3 +25,6 @@ L'application complète, avec les modules des autres membres, est sur la branche
 2. Email : copier `smtp_config.ini.exemple` en `smtp_config.ini` et y mettre l'adresse Gmail et son mot de passe d'application (ne jamais pousser `smtp_config.ini`).
 3. Reconnaissance faciale : lancer `faceid/installer_faceid.bat` (Python, OpenCV, modèles).
 4. Ouvrir `devena.pro` dans Qt Creator et lancer.
+ 
+## Suivi du projet 
+Version integree de Devena.
