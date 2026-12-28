@@ -28,7 +28,6 @@ private:
     void     changerModeClair(bool clair);     // mode clair : tableau de bord + Employes
     void     loadDashboardStats();   // runs Oracle queries and updates stat cards
     void     appliquerDroitsDashboard();       // active/desactive les entrees selon le role
-    void     appliquerDroitsModule(QWidget *page, int module);   // lecture seule pour les roles limites
     void     partagerArduino();                // le port USB va au module affiche
     void     ouvrirMotDePasseOublie();
     void     connexionVisage();                // connexion par reconnaissance faciale
