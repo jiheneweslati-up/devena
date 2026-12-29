@@ -132,3 +132,15 @@ git commit -m "Module Evaluation : CRUD + métiers"
 git pull origin main          # récupérer le travail des autres avant de pousser
 git push origin main
 ```
+
+## Version intégrée dans l'application Devena (branche `main`)
+Le dossier `version_integree/` contient le module Évaluation tel qu'il est intégré dans
+l'application commune de l'équipe (`main` → `modules/evaluations`) :
+- `evaluationswindow.cpp/.h/.ui` : la page Évaluations dans la fenêtre principale de Devena
+  (menu commun, droits d'accès par rôle : seuls l'admin et les jurys EV01–EV04 modifient) ;
+- `evaluation.cpp/.h` : le modèle (requêtes Oracle préparées sur `EVALUATION`, `EQUIPES`, `GERER`) ;
+- `arduinojury.cpp/.h` : le scénario Arduino « clavier du jury » relié à la page.
+
+Cette version dépend du reste de l'application (connexion commune, SessionManager, thème) :
+elle se compile depuis la branche `main` (`devena.pro`), pas seule.
+La version autonome du module reste à la racine de cette branche.
