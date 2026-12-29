@@ -19,9 +19,10 @@ L'application complète, avec les modules des autres membres, est sur la branche
 - Fermer le moniteur série de l'IDE Arduino avant de connecter la carte dans Devena (un seul programme peut ouvrir le port COM).
 
 ## Mise en place
-1. Base (SQL Developer, F5) :
-   - base vide : exécuter `sql/devena_rayan.sql` (tables `EMPLOYES` et `VISAGE_EMPLOYE` + employés de démonstration ; admin de démo : ID `009`, mot de passe `Admin2026`) ;
-   - base existante : exécuter `sql/ajouter_colonnes_employes.sql` puis `faceid/creer_table_visage.sql` (rien n'est supprimé).
+1. Base Oracle commune à tous les modules (SQL Developer connecté en `devena`, « Exécuter le script » F5) :
+   - **nouvelle installation** : `sql/devena_complet.sql` — crée toutes les tables (EMPLOYES, VISAGE_EMPLOYE, PROJETS, EVALUATION, EQUIPES, PARTICIPANTS, GERER, vue V_EQUIPES) avec les données de l'équipe ; admin de démo : ID `009`, mot de passe `Admin2026` ;
+   - **base déjà créée avec l'ancien script** (`sql/devena.sql` d'octobre) : `sql/devena_attributs.sql` — ajoute et remplit tous les attributs manquants (âge/sexe des participants, statut et dates des projets, date de création des équipes, nom/domaine des jurys, email/salaire des employés…) sans supprimer de ligne. Les erreurs ORA-01430, ORA-01451, ORA-02443 et ORA-00955 affichées pendant l'exécution sont normales (élément déjà présent).
+   - Ne plus utiliser `sql/devena.sql` (ancien schéma : il supprime les tables et il lui manque des colonnes utilisées par les modules).
 2. Email : copier `smtp_config.ini.exemple` en `smtp_config.ini` et y mettre l'adresse Gmail et son mot de passe d'application (ne jamais pousser `smtp_config.ini`).
 3. Reconnaissance faciale : lancer `faceid/installer_faceid.bat` (Python, OpenCV, modèles).
 4. Ouvrir `devena.pro` dans Qt Creator et lancer.
